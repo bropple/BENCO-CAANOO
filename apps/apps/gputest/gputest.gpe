@@ -1,0 +1,27 @@
+#!/bin/sh
+# GPU Test: is the Caanoo's 3D chip any use to the emulators? Sets up GPH's
+# OpenGL ES library (in the firmware) through our own porting layer, checks it
+# draws right, races three ways of writing frames into texture memory, measures
+# the screen's refresh, times 6 tests (2 s each), shows a bar moving three ways
+# (4 s each), then shows the results until a button. That's version 3, now
+# "gputest.bin --gl"; version 4 (the display without the GPU) "--display";
+# version 5 (timer 3, pacing, the LCD at 60 and 120 Hz) "--round5"; version 6
+# (what the PS1's GL renderer needs) "--round6"; version 7 (batches, where
+# GL's picture is) "--round7"; version 8 (ten ways of sending 2000 quads)
+# "--round8"; version 9 (buffer objects: where their data goes) "--round9";
+# version 10 (vertices written by us into a buffer object) "--round10";
+# version 11 (a draw call's time) "--round11"; with nothing, version 12:
+# which changes between draw calls cost (textures, blending, alpha test,
+# texture env, matrix), about 30 s. The display controller's registers are put back afterwards (also
+# after a crash, or 20 s stuck). Writes log.txt in this folder; nothing else.
+# If the screen ever stays wrong: hold power to turn it off.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+RAMLOG=/usr/ramfs/gputest.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$HERE/log.txt"; fi
+./gputest.bin >"$LOG" 2>&1
+echo "exit code $?" >>"$LOG"
+if [ "$LOG" = "$RAMLOG" ]; then cp "$RAMLOG" "$HERE/log.txt"; rm -f "$RAMLOG"; fi
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

@@ -1,0 +1,38 @@
+# What building makes. Releases carry the programs; the repository carries
+# what makes them.
+*.o
+*.a
+*.so
+*.elf
+*.bin
+__pycache__/
+
+# the upstream emulator cores (cloned by hand, see README) and their builds
+/apps/emu-src/cores/*/
+# the toolchain's build and download
+/apps/emu-src/toolchain/musl-arm/
+/apps/emu-src/toolchain/*.tar.gz
+# BENCO Terminal's downloads and build
+/apps/bencterm-src/extra/dl/
+/apps/bencterm-src/extra/build/
+/apps/bencterm-src/build/
+# generated at build time (midi-src/build's headers are kept: they are the art)
+/apps/midi-src/build/*
+!/apps/midi-src/build/*.h
+/apps/themes-src/build/
+
+# GPH's files: made or copied from your own Caanoo, never committed
+/apps/themes-src/themes/benco/files/
+/apps/themes-src/guide/figures/stock/
+/skins/benco/build/
+/apps/apps/bencothemes/themes/
+/apps/apps/bencothemes/kit/stock/
+
+# the PDFs' working pages
+manual.html
+guide.html
+
+# what the apps write on a card, if it is ever pointed at this tree
+logs/
+log.txt
+settings.txt

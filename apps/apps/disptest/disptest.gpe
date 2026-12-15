@@ -1,0 +1,15 @@
+#!/bin/sh
+# Display test: the display controller's video layer stretching a GBA-sized
+# picture, next to the emulators' software scaler. Six pictures, 8 s each (a
+# button skips ahead), then the display is put back as it was. Writes log.txt
+# in this folder. If the screen ever stays wrong: hold power to turn it off.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+RAMLOG=/usr/ramfs/disptest.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$HERE/log.txt"; fi
+./disptest.bin >"$LOG" 2>&1
+echo "exit code $?" >>"$LOG"
+if [ "$LOG" = "$RAMLOG" ]; then cp "$RAMLOG" "$HERE/log.txt"; rm -f "$RAMLOG"; fi
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

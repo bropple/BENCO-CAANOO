@@ -1,0 +1,14 @@
+#!/bin/sh
+# BENCO: MATCH FILED for the Caanoo. Runs the game, then returns to the menu.
+# The game's messages go to RAM while it runs and are copied to log.txt here
+# once at the end (the SD card is mounted sync: writing it as we go is slow).
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+RAMLOG=/usr/ramfs/matchfiled.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$HERE/log.txt"; fi
+./matchfiled.bin >"$LOG" 2>&1
+echo "exit code $?" >>"$LOG"
+if [ "$LOG" = "$RAMLOG" ]; then cp "$RAMLOG" "$HERE/log.txt"; rm -f "$RAMLOG"; fi
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

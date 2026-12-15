@@ -1,0 +1,66 @@
+#!/bin/sh
+# Emu Speed Test (the speed lab, 2026-12-13). For the GBA and then the SNES:
+# loads save state 1 of the game last played and plays 600 frames as fast as
+# they go (no buttons, no sound, frameskip off, your CPU speed setting), once
+# for each way of drawing and each build here; saves nothing. About 3 minutes.
+# The results go to bench.txt in this folder.
+#   24-bit / 16-bit: the screen as the emulators had it until now / as now
+#   gba_o2lto: the GBA core compiled another way (-O2 -flto, as the SNES's)
+#   *_trained: built with the counts from Emu Training (when one is here)
+#   straight copy: the 1:1 picture copied to the screen as before (slow in
+#     some games: Super Metroid); now through a cached buffer
+#   SNES: Fast sound (22 kHz, no echo, no smoothing), Fast sound CPU and both
+#     (their settings, this run only)
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+EMU="$HERE/../../game/emu"
+cd "$EMU" || exit 1
+RETRO_ROOT=$(cd ../.. && pwd)
+export RETRO_ROOT
+TMP=/usr/ramfs/emubench.txt
+( : >"$TMP" ) 2>/dev/null || TMP="$HERE/bench.tmp"
+OUT="$HERE/bench.txt"
+echo "Emu Speed Test, $(date)" >"$OUT"
+sync
+run() {      # label, program, settings (RETRO_SET), 24 for the 24-bit screen
+    [ -x "$2" ] || return 0
+    : >"$TMP"
+    echo "== $sys: $1" >>"$TMP"
+    # set only for 24 (the programs take any value, even an empty one, as set)
+    if [ "$4" = 24 ]; then export RETRO_SCREEN24=1; else unset RETRO_SCREEN24; fi
+    RETRO_SET="$3" RETRO_BENCH=1 RETRO_FRAMES=601 RETRO_EV=/dev/null RETRO_DSP=/dev/null \
+        "$2" "$RETRO_ROOT/roms/$sys/$last" 2>&1 |
+        grep -E '^(bench:|screen:|CPU clock: PLL0|CRASH|speed hacks|core |the core could not|not for this)' >>"$TMP"
+    cat "$TMP" >>"$OUT"
+    sync
+}
+for sys in gba snes; do
+    last=$(sed -n 's/^last=//p' "config/settings_$sys.cfg" 2>/dev/null | head -n 1)
+    if [ -z "$last" ]; then echo "== $sys: no game played yet" >>"$OUT"; continue; fi
+    if [ ! -f "$RETRO_ROOT/saves/$sys/${last%.*}.st1" ]; then
+        echo "== $sys: $last has no save state in slot 1" >>"$OUT"; continue
+    fi
+    echo "== $sys: $last, save state 1" >>"$OUT"
+    big="scale=1,smooth=1"; bigname="Fit, smoothing"
+    [ "$sys" = snes ] && big="scale=2,smooth=1" && bigname="Full, smoothing"
+    run "$sys.bin, 24-bit screen, 1:1" "./bin/$sys.bin" "frameskip=1,scale=0" 24
+    run "$sys.bin, 16-bit screen, 1:1" "./bin/$sys.bin" "frameskip=1,scale=0" 16
+    export RETRO_DIRECT16=1            # the copy as it was until 2026-12-13
+    run "$sys.bin, 16-bit screen, 1:1, straight copy" "./bin/$sys.bin" "frameskip=1,scale=0" 16
+    unset RETRO_DIRECT16
+    run "$sys.bin, 24-bit screen, $bigname" "./bin/$sys.bin" "frameskip=1,$big" 24
+    run "$sys.bin, 16-bit screen, $bigname" "./bin/$sys.bin" "frameskip=1,$big" 16
+    run "${sys}_o2lto.bin, 16-bit screen, 1:1" "$HERE/${sys}_o2lto.bin" "frameskip=1,scale=0" 16
+    if [ "$sys" = snes ]; then
+        run "snes.bin, 16-bit screen, 1:1, Fast sound" "./bin/snes.bin" "frameskip=1,scale=0,sndrate=1,echo=1,sndsmooth=1" 16
+        run "snes.bin, 16-bit screen, 1:1, Fast sound CPU" "./bin/snes.bin" "frameskip=1,scale=0,soundhack=1" 16
+        run "snes.bin, 16-bit screen, 1:1, both" "./bin/snes.bin" "frameskip=1,scale=0,sndrate=1,echo=1,sndsmooth=1,soundhack=1" 16
+    fi
+    run "${sys}_trained.bin, 16-bit screen, 1:1" "$HERE/${sys}_trained.bin" "frameskip=1,scale=0" 16
+done
+echo "done" >>"$OUT"
+rm -f "$TMP"
+"$EMU/bin/gba.bin" --screen-reset >/dev/null 2>&1
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

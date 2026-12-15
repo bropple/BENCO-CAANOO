@@ -1,0 +1,255 @@
+#!/bin/sh
+# BENCO Themes: pick a theme for the Caanoo menu, turn it off, and choose
+# whether it comes back at every boot.
+#
+#   stick left/right or L/R   browse
+#   A                         use this theme now (on the "Stock" card: turn themes off)
+#   Y                         apply at boot: on/off
+#   X (on the Stock card)     export the stock files to kit/stock/, to start a theme from
+#   B or HOME                 back to the menu, no change
+#
+# Themes are folders in themes/ next to this script (see lib/engine.sh for
+# what a theme may contain). Nothing is ever written to the internal flash:
+# themes live in RAM, and "apply at boot" is a small autorun.ini on the SD
+# card's root, so without the SD card the Caanoo always starts stock.
+
+cd "$(dirname "$0")" || exit 1
+HERE="$PWD"
+R="${R:-}"                          # tests run this against a fake root
+exec 3>&1 4>&2                      # keep the original outputs for the menu
+# The trace goes to RAM and is copied to log.txt once, on the way out: the menu
+# mounts the SD card "sync", so writing it line by line to the card made
+# applying a theme take minutes. (If the Caanoo is switched off mid-way, this
+# run's log is lost; the last complete one stays on the card.)
+LOG="$HERE/log.txt"
+RAMLOG="$R/usr/ramfs/bencothemes.log"
+if ( : >"$RAMLOG" ) 2>/dev/null; then exec >"$RAMLOG" 2>&1; else RAMLOG=""; exec >"$LOG" 2>&1; fi
+set -x
+
+back_to_menu() {
+    set +x
+    exec 1>&3 2>&4 3>&- 4>&-
+    if [ -n "$RAMLOG" ]; then cp "$RAMLOG" "$LOG" 2>/dev/null; rm -f "$RAMLOG"; sync; fi
+    [ -n "$NO_MENU" ] && exit 0     # tests
+    cd "$R/usr/gp2x" && exec ./gp2xmenu
+    exit 1
+}
+
+. "$HERE/lib/engine.sh" || back_to_menu
+
+# --- screen -----------------------------------------------------------------
+FB="${FB:-$R/dev/fb0}"
+FBSYS="$R/sys/class/graphics/fb0"
+fb_ok() {
+    [ -w "$FB" ] || return 1
+    [ -n "$FAKE_FB" ] && return 0
+    [ "$(cat $FBSYS/bits_per_pixel 2>/dev/null)" = 24 ] || return 1
+    case "$(cat $FBSYS/virtual_size 2>/dev/null)" in 320,*) return 0 ;; esac
+    return 1
+}
+# Full 320x240 screen (raw BGR, 230400 bytes).
+show() { fb_ok && [ -f "$1" ] && cat "$1" >"$FB" 2>/dev/null; }
+# Progress bar on the applying/exporting screens: ui/progress.bgr holds 21
+# frames (0%, 5%, ... 100%), each 14 full-width rows, drawn at row 196.
+# Redraws only when the frame changes: each dd is a program start.
+PFRAME=-1
+progress() {
+    local k=$(( $1 / 5 ))
+    [ $k -gt 20 ] && k=20
+    [ $k = "$PFRAME" ] && return 0
+    PFRAME=$k
+    fb_ok && dd if="$HERE/ui/progress.bgr" of="$FB" bs=960 skip=$((k * 14)) seek=196 count=14 2>/dev/null
+    return 0
+}
+# A card (top 196 rows) and a status strip (bottom 44 rows) under it.
+show_card() {
+    fb_ok || return 0
+    dd if="$1" of="$FB" bs=960 count=196 2>/dev/null
+    dd if="$2" of="$FB" bs=960 seek=196 2>/dev/null
+}
+
+# --- buttons ----------------------------------------------------------------
+# All buttons and the stick come from "pollux-analog" (event1 on our Caanoo):
+# A 288, Y 289, B 290, X 291, L 292, R 293, HOME 294; stick axis 0 is
+# left (low) / right (high), centred near 128.
+EV=$(awk '/^N: Name=/ { n = $0 } /^H: Handlers=/ && n ~ /pollux-analog/ {
+        for (i = 1; i <= NF; i++) if ($i ~ /^event/) print $i }' /proc/bus/input/devices 2>/dev/null)
+EV="${EVDEV:-$R/dev/input/${EV:-event1}}"
+STICK=0
+next_key() {        # sets KEY: a b x y l r home left right, or quit if no input
+    local fails=0
+    while :; do
+        # One event is 16 bytes; od -d prints the offset, then 8 shorts:
+        # seconds(2) microseconds(2) type code value(2). The Caanoo's od pads
+        # them with zeros (00293), so awk turns each into a plain number.
+        set -- $(dd if="$EV" bs=16 count=1 2>/dev/null | od -d | awk 'NR == 1 { for (i = 1; i <= NF; i++) printf "%d ", $i }')
+        if [ $# -lt 9 ]; then
+            fails=$((fails + 1))
+            [ $fails -ge 3 ] && { KEY=quit; return; }
+            sleep 1; continue
+        fi
+        case "$6" in
+        1)  [ "$8" = 1 ] || continue                     # key down only
+            case "$7" in
+            288) KEY=a ;; 289) KEY=y ;; 290) KEY=b ;; 291) KEY=x ;;
+            292) KEY=l ;; 293) KEY=r ;; 294) KEY=home ;;
+            *) continue ;;
+            esac
+            return ;;
+        3)  [ "$7" = 0 ] || continue                     # stick, left/right axis
+            if [ "$8" -lt 80 ]; then
+                [ $STICK = 0 ] && { STICK=1; KEY=left; return; }
+            elif [ "$8" -gt 176 ]; then
+                [ $STICK = 0 ] && { STICK=1; KEY=right; return; }
+            elif [ "$8" -gt 100 ] && [ "$8" -lt 156 ]; then
+                STICK=0
+            fi ;;
+        esac
+    done
+}
+# Show a message screen for a few seconds, or until a button.
+message() { show "$HERE/ui/$1.bgr"; sleep "${2:-3}"; }
+
+# --- settings: the theme picked last (used at boot) ---------------------------
+SETTINGS="$HERE/settings.txt"
+saved_theme() { sed -n 's/^theme=//p' "$SETTINGS" 2>/dev/null | tr -d '\r' | head -n 1; }
+save_theme() { echo "theme=$1" >"$SETTINGS.new" && mv -f "$SETTINGS.new" "$SETTINGS"; sync; }
+
+# --- apply at boot: /mnt/sd/autorun.ini ------------------------------------------
+# The menu runs [info] path (relative to the SD card) once per boot when
+# [autorun] enable=1 and runonce=1. We only ever change an autorun.ini that
+# points at our own boot.gpe; someone else's autorun is left alone.
+SD="$R/mnt/sd"
+AUTORUN="$SD/autorun.ini"
+case "$HERE" in
+"$SD"/*) BOOTREL="${HERE#$SD/}/boot.gpe" ;;
+*) BOOTREL="" ;;                    # not on the SD card: no boot option
+esac
+boot_state() {      # on, off, or other (someone else's autorun, or not on SD)
+    [ -n "$BOOTREL" ] || { echo other; return; }
+    if [ -f "$AUTORUN" ]; then
+        grep -q "$BOOTREL" "$AUTORUN" && echo on || echo other
+    elif [ -e "$SD/autorun.gpu" ]; then
+        echo other
+    else
+        echo off
+    fi
+}
+boot_on() {
+    printf '[autorun]\r\nenable=1\r\nrunonce=1\r\n\r\n[info]\r\npath="%s"\r\n' "$BOOTREL" >"$AUTORUN.new" &&
+        mv -f "$AUTORUN.new" "$AUTORUN"
+    sync
+}
+boot_off() { grep -q "$BOOTREL" "$AUTORUN" 2>/dev/null && rm -f "$AUTORUN"; sync; }
+
+# --- the cards ----------------------------------------------------------------
+# Entry 1 is "Stock" (no theme); then every folder in themes/ with a files/.
+LIST="$HERE/.entries"
+{ echo stock; for t in "$HERE"/themes/*/; do [ -d "$t/files" ] && basename "$t"; done; } >"$LIST"
+COUNT=$(wc -l <"$LIST" | tr -d ' ')
+entry() { sed -n "${1}p" "$LIST"; }
+# A theme's card: card.bgr (made by themes-src/build.sh on a PC), else a
+# card.bmp drawn by hand (converted once, kept as .card.bgr until card.bmp
+# changes), else the "no card" card.
+card_of() {
+    if [ "$1" = stock ]; then echo "$HERE/ui/stock.bgr"
+    elif [ -f "$HERE/themes/$1/card.bgr" ]; then echo "$HERE/themes/$1/card.bgr"
+    elif bmp_card "$HERE/themes/$1" >&2; then echo "$HERE/themes/$1/.card.bgr"   # its log to stderr
+    else echo "$HERE/ui/nocard.bgr"
+    fi
+}
+
+# bmp_card DIR: DIR/card.bmp -> DIR/.card.bgr (raw frame). Only a 320x240,
+# 24-bit, uncompressed BMP (what "24-bit" BMP export gives in GIMP, Paint.NET
+# or Photopea); anything else is ignored and the theme shows the "no card" card.
+bmp_card() {
+    local bmp="$1/card.bmp" out="$1/.card.bgr" stamp="$1/.card.stamp" now hdr off w hlo hhi bpp comp r
+    [ -f "$bmp" ] || return 1
+    now=$(ls -l "$bmp" 2>/dev/null)
+    [ -f "$out" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$now" ] && return 0
+    # The 54-byte header as 27 little-endian 16-bit numbers, one per line.
+    # awk drops od's zero padding: "00054" would be octal in $(( )).
+    hdr=$(dd if="$bmp" bs=54 count=1 2>/dev/null | od -v -d | awk '{ for (i = 2; i <= NF; i++) print $i + 0 }')
+    s() { echo "$hdr" | sed -n "$(($1 + 1))p"; }
+    [ "$(s 0)" = 19778 ] || { log "card.bmp in $1: not a BMP"; return 1; }     # "BM"
+    off=$(( $(s 5) + $(s 6) * 65536 ))
+    w=$(s 9) hlo=$(s 11) hhi=$(s 12) bpp=$(s 14) comp=$(s 15)
+    if [ "$w" != 320 ] || [ "$bpp" != 24 ] || [ "$comp" != 0 ] || [ "$off" -lt 54 ]; then
+        log "card.bmp in $1: must be 320x240, 24-bit, uncompressed (is ${w} wide, ${bpp}-bit)"; return 1
+    fi
+    dd if="$bmp" of="$out.tmp" bs="$off" skip=1 2>/dev/null
+    : >"$out.new"
+    if [ "$hlo" = 240 ] && [ "$hhi" = 0 ]; then            # stored bottom row first
+        r=239
+        while [ $r -ge 0 ]; do
+            dd if="$out.tmp" bs=960 skip=$r count=1 2>/dev/null >>"$out.new"
+            r=$((r - 1))
+        done
+    elif [ "$hlo" = 65296 ] && [ "$hhi" = 65535 ]; then   # height -240: top row first
+        dd if="$out.tmp" of="$out.new" bs=960 count=240 2>/dev/null
+    else
+        log "card.bmp in $1: must be 240 high"; rm -f "$out.tmp" "$out.new"; return 1
+    fi
+    rm -f "$out.tmp"
+    [ "$(size_of "$out.new")" = 230400 ] || { log "card.bmp in $1: too short"; rm -f "$out.new"; return 1; }
+    mv -f "$out.new" "$out" && echo "$now" >"$stamp"
+    sync
+}
+
+if [ -f "$HERE/safemode.note" ]; then
+    show "$HERE/ui/safemode.bgr"; next_key; rm -f "$HERE/safemode.note"; sync
+fi
+
+ACTIVE=$(theme_active)
+[ "$ACTIVE" = "?" ] && ACTIVE=$(saved_theme)
+I=1
+n=1
+while [ $n -le "$COUNT" ]; do
+    [ -n "$ACTIVE" ] && [ "$(entry $n)" = "$ACTIVE" ] && I=$n
+    n=$((n + 1))
+done
+
+while :; do
+    ID=$(entry $I)
+    if [ "$ID" = stock ]; then
+        [ -z "$ACTIVE" ] && use=inuse || use=free
+    else
+        [ "$ID" = "$ACTIVE" ] && use=inuse || use=free
+    fi
+    strip="$HERE/ui/strip_${use}_$(boot_state)"
+    [ "$ID" = stock ] && strip="${strip}_stock"
+    show_card "$(card_of "$ID")" "$strip.bgr"
+    next_key
+    case "$KEY" in
+    left | l)  I=$((I - 1)); [ $I -lt 1 ] && I=$COUNT ;;
+    right | r) I=$((I + 1)); [ $I -gt "$COUNT" ] && I=1 ;;
+    a)
+        show "$HERE/ui/applying.bgr"; PFRAME=-1; progress 0
+        if [ "$ID" = stock ]; then
+            if theme_revert; then save_theme ""; else message failed; fi
+        elif theme_apply "$HERE/themes/$ID"; then
+            save_theme "$ID"
+            [ "$SKIPPED" -gt 0 ] && message partial 4
+        else
+            message failed 4
+        fi
+        back_to_menu ;;
+    y)
+        case "$(boot_state)" in
+        on) boot_off ;;
+        off) boot_on ;;
+        *) message other 5 ;;
+        esac ;;
+    x)
+        [ "$ID" = stock ] || continue
+        # Themes off first, so the real stock files are copied.
+        show "$HERE/ui/exporting.bgr"; PFRAME=-1; progress 0
+        if theme_revert && save_theme "" && theme_export_stock "$HERE/kit/stock"; then
+            ACTIVE=""
+            show "$HERE/ui/exported.bgr"; next_key
+        else
+            message exportfail 5
+        fi ;;
+    b | home | quit) back_to_menu ;;
+    esac
+done

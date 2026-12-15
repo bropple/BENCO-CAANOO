@@ -1,0 +1,15 @@
+#!/bin/sh
+# BENCterm: a shell with a touch keyboard. Its log goes to RAM (the SD card is
+# mounted "sync": slow to write), copied to log.txt here at the end.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+RAMLOG=/usr/ramfs/bencterm.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then
+    ./bencterm.bin >"$RAMLOG" 2>&1
+    cp "$RAMLOG" "$HERE/log.txt"
+    rm -f "$RAMLOG"
+else
+    ./bencterm.bin >"$HERE/log.txt" 2>&1
+fi
+sync
+cd /usr/gp2x && exec ./gp2xmenu

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The C++ compiler for Caanoo programs: compile only (link with mcc). No C++ library:
+# no exceptions, no RTTI, no thread-safe statics; musl's C headers.
+M="$(cd "$(dirname "$0")" && pwd)/musl-arm"
+FLUSH='caanoo_clear_cache((void *)(a), (void *)(b))'
+# MCXX_STL=1: the C++ library's headers too (arm-none-eabi-gcc's libstdc++), ahead
+# of musl's C headers so its <cstdlib> and the like find them. Header-only use:
+# templates (vector, string, algorithm) are fine; what lives in libstdc++ itself
+# must come from cxxrt.cpp (operator new/delete, the __throw_ functions).
+STL=()
+if [ "${MCXX_STL:-0}" = 1 ]; then
+    CI="$(dirname "$(arm-none-eabi-gcc -print-file-name=libc.a)")/../include/c++/$(arm-none-eabi-gcc -dumpversion)"
+    [ -d "$CI" ] || CI="/usr/arm-none-eabi/include/c++/$(arm-none-eabi-gcc -dumpversion)"
+    STL=(-isystem "$CI" -isystem "$CI/arm-none-eabi" -isystem "$CI/backward"
+         -include "$(dirname "$M")/caanoo_stl.h")
+fi
+exec arm-none-eabi-g++ -marm -march=armv5te -mtune=arm926ej-s -mfloat-abi=soft -fno-short-enums \
+    -fno-exceptions -fno-rtti -fno-threadsafe-statics -nostdinc -nostdinc++ \
+    "${STL[@]}" -isystem "$M/include" -isystem "$(arm-none-eabi-gcc -print-file-name=include)" \
+    "-D__builtin___clear_cache(a,b)=$FLUSH" "-D__clear_cache(a,b)=$FLUSH" \
+    -include "$(dirname "$M")/caanoo_flush.h" -c "$@"

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The C compiler for Caanoo programs: arm-none-eabi-gcc against our musl, static.
+# Use like gcc: mcc -O2 -o prog a.c b.c (add -c to compile only; linking adds musl).
+M="$(cd "$(dirname "$0")" && pwd)/musl-arm"
+# __builtin___clear_cache and __clear_cache are no-ops in this compiler: send both to
+# our real flush (cacheflush.c)
+FLUSH='caanoo_clear_cache((void *)(a), (void *)(b))'
+ARCH=(-marm -march=armv5te -mtune=arm926ej-s -mfloat-abi=soft -fno-short-enums
+      "-D__builtin___clear_cache(a,b)=$FLUSH" "-D__clear_cache(a,b)=$FLUSH"
+      "-include" "$(dirname "$M")/caanoo_flush.h")
+INC=(-nostdinc -isystem "$M/include" -isystem "$(arm-none-eabi-gcc -print-file-name=include)")
+for a in "$@"; do
+    case "$a" in -c|-S|-E|-M|-MM) exec arm-none-eabi-gcc "${ARCH[@]}" "${INC[@]}" "$@" ;; esac
+done
+# caanoo.ld: load the program headers too (musl reads them; see the script)
+exec arm-none-eabi-gcc "${ARCH[@]}" "${INC[@]}" -nostdlib -static -Wl,--no-warn-rwx-segments \
+    -Wl,-T,"$(dirname "$M")/caanoo.ld" \
+    "$M/lib/crt1.o" "$M/lib/crti.o" "$@" "$M/lib/emutls.o" "$M/lib/cacheflush.o" "$M/lib/libsync.a" "$M/lib/libc.a" -lgcc "$M/lib/libc.a" "$M/lib/crtn.o"

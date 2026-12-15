@@ -1,0 +1,31 @@
+#!/bin/sh
+# Emu Training (the speed lab, 2026-12-13): the GBA and SNES emulators built to
+# count which way their code goes while you play, so the next build can be laid
+# out for the way your games run. The same games, settings and saves as BENCO
+# Emulators, only slower. First the GBA's game list, then the SNES's: play the
+# games you play most for a few minutes each, then quit (hold HOME). Y on a
+# list skips that system. The counts are added up in counts/ in this folder
+# (numbers only: nothing of the games); bring that folder back to the PC.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+EMU="$HERE/../../game/emu"
+cd "$EMU" || exit 1
+RETRO_ROOT=$(cd ../.. && pwd)
+export RETRO_ROOT
+export GCOV_PREFIX_STRIP=64            # the build machine's folders dropped: one flat folder
+for sys in gba snes; do
+    [ -x "$HERE/${sys}_count.bin" ] || continue
+    GCOV_PREFIX="$HERE/counts/$sys"
+    export GCOV_PREFIX
+    mkdir -p "$GCOV_PREFIX"
+    RAMLOG=/usr/ramfs/emutrain_$sys.log
+    if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$HERE/train_$sys.txt.new"; fi
+    "$HERE/${sys}_count.bin" >"$LOG" 2>&1
+    echo "exit code $?" >>"$LOG"
+    cp "$LOG" "$HERE/train_$sys.txt"; rm -f "$LOG"
+    sync
+done
+"$EMU/bin/gba.bin" --screen-reset >/dev/null 2>&1
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

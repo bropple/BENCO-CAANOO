@@ -1,0 +1,74 @@
+#!/bin/sh
+# BENCO Emulators for the Caanoo: NES (QuickNES, FCEUmm), Game Boy and Color
+# (Gambatte), GBA (gpSP), SNES (Snes9x 2002), Master System and Genesis
+# (PicoDrive), PS1 (PCSX ReARMed) and Doom (PrBoom) in one app.
+# First the system list, then that system's game list; Y there comes back here,
+# HOME quits to the Caanoo menu. A game chosen in Favorites (the system list's
+# first row) starts straight away; "Game list" in it comes back to Favorites. The player's files are at the SD card's root:
+# roms/<system>, saves/<system> (nes, gb, gba, snes, sms, md, ps1, doom, cave), bios (gba_bios.bin,
+# snesadvance.dat, a PS1 BIOS, disksys.rom) and photo (screenshots). Here: the
+# programs in bin/, settings, favorites and the system list in config/ (the
+# programs move old ones there), Doom's own files in doom/, the logs in logs/.
+# Each system's messages go to RAM while it runs and are copied to
+# logs/log_<system>.txt (the SD card is mounted sync: slow to write).
+# Meanwhile every 30 s a copy goes to logs/log_<system>_live.txt, so a freeze
+# or a reboot (the RAM gone) still leaves the log up to then; it is removed
+# when the game ends normally.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+LOGS="$HERE/logs"
+mkdir -p "$LOGS"
+for f in log_*.txt; do [ -f "$f" ] && mv -f "$f" "$LOGS/"; done   # from before logs/ (2026-12-13)
+RETRO_ROOT=$(cd ../.. && pwd)          # game/emu -> the SD card's root
+export RETRO_ROOT
+CHOICE=/usr/ramfs/emu_choice
+( : >"$CHOICE" ) 2>/dev/null || CHOICE="$HERE/choice.tmp"
+LIST=""                                # any of the programs shows the system list
+for b in snes gba ps1 nes gb md sms doom cave; do [ -x "./bin/$b.bin" ] && { LIST="./bin/$b.bin"; break; }; done
+seen=" "
+FAVS=""                                # --favorites: open the system list's Favorites
+while [ -n "$LIST" ]; do
+    : >"$CHOICE"
+    "$LIST" --systems "$CHOICE" $FAVS >/dev/null 2>&1
+    sys=""; rom=""                     # the system; a favorite's path on the second line
+    { read -r sys; read -r rom; } <"$CHOICE" 2>/dev/null
+    # every system in retro.c's list (systems[]): a new one must be added here too
+    case "$sys" in nes|gb|gba|snes|sms|md|ps1|doom|cave) ;; *) break;; esac
+    [ -x "./bin/$sys.bin" ] || break
+    RAMLOG=/usr/ramfs/emu_$sys.log
+    if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$LOGS/log_$sys.txt.new"; fi
+    LIVE="$LOGS/log_${sys}_live.txt"
+    KEEPER=""
+    if [ "$LOG" = "$RAMLOG" ]; then
+        ( while sleep 30; do cp "$RAMLOG" "$LIVE.tmp" 2>/dev/null && mv -f "$LIVE.tmp" "$LIVE"; sync; done ) &
+        KEEPER=$!
+    fi
+    if [ -n "$rom" ]; then "./bin/$sys.bin" --favorite "$rom" >"$LOG" 2>&1; else "./bin/$sys.bin" >"$LOG" 2>&1; fi
+    code=$?
+    [ -n "$KEEPER" ] && kill "$KEEPER" 2>/dev/null
+    rm -f "$LIVE" "$LIVE.tmp"
+    echo "exit code $code" >>"$LOG"
+    # the first run of a system in this session replaces its log (the one before
+    # becomes log_<system>_old.txt: a problem seen last time isn't lost to a
+    # new start, 2026-12-14); later runs add to it
+    case "$seen" in
+        *" $sys "*) cat "$LOG" >>"$LOGS/log_$sys.txt";;
+        *) [ -f "$LOGS/log_$sys.txt" ] && mv -f "$LOGS/log_$sys.txt" "$LOGS/log_${sys}_old.txt"
+           cp "$LOG" "$LOGS/log_$sys.txt";;
+    esac
+    seen="$seen$sys "
+    rm -f "$LOG"
+    sync
+    case "$code" in                    # 3: Y on the game list, back to the systems;
+        3) FAVS="";;                   # 4: "Game list" in a favorite, back to Favorites
+        4) FAVS="--favorites";;
+        *) break;;
+    esac
+done
+rm -f "$CHOICE"
+# the programs switch the screen to 16 bits and put it back when they end; one
+# that was killed couldn't: back to 24 for the Caanoo's menu (does nothing if fine)
+[ -n "$LIST" ] && "$LIST" --screen-reset >/dev/null 2>&1
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

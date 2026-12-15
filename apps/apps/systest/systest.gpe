@@ -1,0 +1,19 @@
+#!/bin/sh
+# Caanoo system test: can musl-built programs (the planned emulators) run here?
+# Writes log.txt in this folder, beeps (twice, if sound works), then returns to the menu.
+cd "$(dirname "$0")" || exit 1
+HERE=$(pwd)
+RAMLOG=/usr/ramfs/systest.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then LOG=$RAMLOG; else LOG="$HERE/log.txt"; fi
+{
+    echo "== kdiag (no C library)"
+    ./kdiag.bin
+    echo "exit code $?"
+    echo "== systest (musl)"
+    ./systest.bin
+    echo "exit code $?"
+} >"$LOG" 2>&1
+if [ "$LOG" = "$RAMLOG" ]; then cp "$RAMLOG" "$HERE/log.txt"; rm -f "$RAMLOG"; fi
+sync
+cd /usr/gp2x
+exec ./gp2xmenu

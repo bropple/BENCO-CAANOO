@@ -1,0 +1,14 @@
+#!/bin/sh
+# BENCO MIDI: runs the player, its log in RAM (the SD card is mounted "sync":
+# writing a log line by line to it is slow), copied to log.txt at the end.
+cd "$(dirname "$0")" || exit 1
+RAMLOG=/usr/ramfs/bencomidi.log
+if ( : >"$RAMLOG" ) 2>/dev/null; then
+    ./midi.bin >"$RAMLOG" 2>&1
+    cp "$RAMLOG" log.txt
+    rm -f "$RAMLOG"
+else
+    ./midi.bin >log.txt 2>&1
+fi
+sync
+cd /usr/gp2x && exec ./gp2xmenu
