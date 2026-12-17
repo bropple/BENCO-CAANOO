@@ -174,6 +174,14 @@ defaults puts a system back there.
   saves/<system>/<game>.cfg and used every time it starts. All games
   drops them: the game uses the system's settings again. Handy for SNES
   and PS1 games that need their own CPU speed or speed hacks.
+  Brightness (every system's Picture settings, under Screen sync): the
+  Caanoo's own screen brightness, the one its menu sets, in the same four
+  steps (1 dimmest, 4 brightest). It starts at the menu's level and a
+  change shows at once, but it is not saved: the menu keeps its setting
+  in the Caanoo's internal memory, which the emulators never write. So
+  quitting puts the menu's level back, and the next game starts at it
+  again. To change it for good, use the Caanoo menu's own Brightness.
+  New and not yet tried on a Caanoo.
   NES   Picture: Screen size (1:1; 8:7, square pixels; Full, the shape a
         TV showed), Smoothing, Show FPS
         Emulation: Frameskip, Hide edges (the top and bottom 8 lines, which

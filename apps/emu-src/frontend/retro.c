@@ -1347,8 +1347,56 @@ static void ui_frame(const char *title, const char *help, const char *keys_line)
     small(8, 228, keys_line, C_DIM);
 }
 
+/* ------------------------------------------------------------------ brightness */
+/* Brightness (2026-12-16; untested on the device): the Caanoo's own, the one
+   the menu sets. GPH's SDL_SetLcdChange(3, value) is ioctl(fb, 0x4008445a,
+   {3, value}) on the framebuffer, the backlight's PWM duty in the kernel. The
+   menu's Brightness 1-4 (common.ini [display] brightness; 3 when missing or
+   out of range, as the menu reads it) are 30, 35, 40, 50; nothing past those
+   is sent. The row starts at the system's level and a change shows at once,
+   but common.ini is on the internal flash: read here, never written. So a
+   change lasts until the emulator quits, which puts the system's level back. */
+#define LCD_CHANGE 0x4008445a                       /* _IOW('D', 0x5a, int[2]) */
+static const int bright_val[5] = {0, 30, 35, 40, 50};
+static int bright = 3, bright_sys = 3, bright_sent; /* now 1-4; the system's 1-4 */
+
+static void bright_send(int level)
+{
+    int v[2] = {3, bright_val[level]};
+    int r = ioctl(fb_fd, LCD_CHANGE, v);
+    logf_("brightness %d (%d): %s\n", level, v[1], r == 0 ? "set" : strerror(errno));
+}
+
+static void bright_restore(void)                    /* atexit */
+{
+    if (bright_sent && fb_fd >= 0) bright_send(bright_sys);
+}
+
+static void bright_apply(void)
+{
+    bright_send(bright);
+    if (!bright_sent) atexit(bright_restore), bright_sent = 1;
+}
+
+static void bright_load(void)
+{
+    char line[96], sec[32] = "";
+    FILE *f = fopen(env_or("RETRO_COMMON_INI", "/mnt/ubifs/usr/gp2x/common.ini"), "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            int v;
+            if (sscanf(line, " [%31[^]]", sec) == 1) continue;
+            if (!strcmp(sec, "display") && sscanf(line, " brightness = %d", &v) == 1)
+                bright_sys = v >= 1 && v <= 4 ? v : 3;
+        }
+        fclose(f);
+    }
+    bright = bright_sys;
+    logf_("brightness: the system's %d\n", bright_sys);
+}
+
 /* ------------------------------------------------------------------ settings menu */
-enum { ROW_HEAD, ROW_SET, ROW_BTN, ROW_PAD, ROW_DEFAULTS, ROW_PROFILE };
+enum { ROW_HEAD, ROW_SET, ROW_BTN, ROW_PAD, ROW_DEFAULTS, ROW_PROFILE, ROW_BRIGHT };
 typedef struct { int kind, idx; const char *head; } Row;
 
 static int settings_rows(Row *r)
@@ -1362,6 +1410,7 @@ static int settings_rows(Row *r)
     if (settings_def[S_SMOOTH].n > 1) r[n++] = (Row){ROW_SET, S_SMOOTH, 0};
     r[n++] = (Row){ROW_SET, S_FPS, 0};
     r[n++] = (Row){ROW_SET, S_SYNC, 0};
+    r[n++] = (Row){ROW_BRIGHT, 0, 0};
     r[n++] = (Row){ROW_HEAD, 0, "Emulation"};
     for (int i = 0; emu_rows[i] >= 0; i++) r[n++] = (Row){ROW_SET, emu_rows[i], 0};
     r[n++] = (Row){ROW_HEAD, 0, "Buttons"};
@@ -1444,6 +1493,10 @@ static int settings_menu(void)
             int m = settings_def[r->idx].n;
             set[r->idx] = (set[r->idx] + lr + m) % m;
             dirty = changed = 1;
+        } else if (lr && r->kind == ROW_BRIGHT) {
+            bright = (bright + lr + 3) % 4 + 1;
+            bright_apply();
+            dirty = 1;
         } else if (lr && r->kind == ROW_BTN) {
             map[r->idx] = (map[r->idx] + lr + ACT_N) % ACT_N;
             dirty = changed = 1;
@@ -1460,6 +1513,7 @@ static int settings_menu(void)
             const char *help = r->kind == ROW_SET ? settings_def[r->idx].help
                              : r->kind == ROW_BTN ? "What this Caanoo button does in a game"
                              : r->kind == ROW_PAD ? "B: teach it a USB pad's buttons (XInput needs none)"
+                             : r->kind == ROW_BRIGHT ? "The Caanoo's own, 1 dimmest. Not kept on quit"
                              : r->kind == ROW_PROFILE ? (profile_on ? "This game keeps its own; All games drops them"
                                                                     : "This game: its own settings, from these")
                              : "Press B to set everything back";
@@ -1480,6 +1534,9 @@ static int settings_menu(void)
                 } else if (w->kind == ROW_PROFILE) {
                     snprintf(label, sizeof label, "Settings for");
                     snprintf(val, sizeof val, "< %s >", profile_on ? "This game" : "All games");
+                } else if (w->kind == ROW_BRIGHT) {
+                    snprintf(label, sizeof label, "Brightness");
+                    snprintf(val, sizeof val, "< %d >", bright);
                 } else if (w->kind == ROW_PAD) {
                     snprintf(label, sizeof label, "USB controller");
                     snprintf(val, sizeof val, "%s", usbin_dinput_pad() >= 0 ? "Set up" : "none");
@@ -3479,6 +3536,7 @@ int main(int argc, char **argv)
     logf_("caanoo-retro starting in %s; the SD card's files under %s\n", app_dir, root_dir);
     if (argc > 1 && !strcmp(argv[1], "--screen-reset")) return fb16_reset();
     if (fb_open() < 0) return 1;
+    bright_load();
     if (getenv("RETRO_SCREENTEST")) { screen_test(); return 0; }
     ev_open();
     usbin_init(test_frames, 1);

@@ -1167,6 +1167,51 @@ The whole userland is BusyBox 1.12.4 (2010). The shell is its `ash`. *(firmware,
   Ralink's USB one. Without the dongle in that port there is no `ra0` and
   the menu's Wi-Fi fails at once; the dongle and a USB keyboard can't be
   plugged in together (no hub tried).
+- **No USB Ethernet driver: a USB-to-Ethernet dongle won't work as is**
+  *(firmware dump, 2026-12-15)*. The kernel (2.6.24 #114, 14 Jan 2011,
+  decompressed from `mtd0.img`) has no `usbnet`, `mii`, `asix`,
+  `cdc_ether` or any other USB network driver built in, and
+  `/lib/modules` has only the Ralink Wi-Fi one. Loading our own would be
+  possible in principle: no module versioning (no `__crc_` symbols),
+  vermagic `2.6.24 mod_unload ARMv5`, `insmod` present, and `usbcore` is
+  already a module. Modules built from 2.6.24 sources (`mii`, `usbnet`,
+  then `asix` for AX88772 dongles or `cdc_ether` for CDC-ECM ones) must
+  match GPH's kernel config, or the struct layouts differ and the kernel
+  crashes. Realtek RTL8152/8153 dongles (most sold now) have no 2.6.24
+  driver at all. The host is full-speed, so about 12 Mbit/s raw at best.
+  The other way needs no new code: `g_ether.ko` (CDC Ethernet only, no
+  RNDIS) is in the firmware, for the Caanoo as a USB device to a PC, after
+  `lf1000_udc.ko`, not while the menu's USB storage mode is on. The device
+  side is the EXT port (GPH's own EXT-to-USB-A PC cable, USB 2.0 High
+  Speed, per a shop listing), not the USB-A port: an A-to-A cable joins
+  two hosts and their 5 V, so never use one. *(untested)*
+- **Brightness is one ioctl on `/dev/fb0`** *(firmware dump, 2026-12-16)*.
+  GPH's SDL has `SDL_SetLcdChange(mode, value)`: it passes `int[2] =
+  {mode, value}` to `ioctl(fb_fd, 0x4008445a)` (`_IOW('D', 0x5a, 8)`), on
+  SDL's video fd. The menu's four Brightness steps are mode 3 with value
+  30, 35, 40, 50 (`common.ini` `brightness = 1..4`; the dump's is 1, the
+  dimmest). The kernel drives the backlight with the chip's PWM duty
+  cycle (`MES_PWM_SetDutyCycle`). The menu also calls modes 1 and 0 with
+  value 0 (likely the LCD on and off; not traced). Values outside 30-50
+  are untested: the kernel's limits weren't found, and GPH may have
+  capped it at 50 for battery and heat. *(untested on the device)*
+  The emulators use it (2026-12-16): Brightness in every system's Picture
+  settings shows the system's level from `common.ini` (3 when missing or
+  out of range) and sends the same four values only. A change lasts until
+  the emulator quits; the system's level is put back at exit (`atexit`; a
+  crash or a killed process leaves ours). Saving it would mean writing
+  `common.ini` in internal flash, and the user chose to keep the flash
+  read-only (2026-12-16). `tests/test_brightness.sh` checks it under
+  qemu, where the ioctl fails (the screen is a file). If the menu does not
+  set its own level when it starts, a crash leaves ours until the menu's
+  Brightness is changed.
+- **The Caanoo's RAM chips are not BGA** *(the user, from the board,
+  2026-12-16)*: leaded packages, so a swap is ordinary rework. Of its
+  128 MB, Linux sees about 84 MB (the rest is kept for video and 3D). A
+  Wiz (same chip, said to have 64 MB) could in principle take 128 MB if
+  matching chips can be found, but its bootloader sets up the memory
+  controller and the kernel's size, so those would need changing too.
+  Nobody is known to have done it. *(unverified)*
 - **The USB-A port is a USB host, and a USB keyboard works** *(device,
   2026-12-13)*. The port is on the bottom edge. The kernel has the host
   controller (`UBI9032 Test HCD`, one port) and `usbhid` built in; a

@@ -163,6 +163,15 @@ benchmark apps are in `apps/retired/`):
   refills the pipeline) and 16 KB of instruction cache; the counts let GCC
   make the hot paths fall through and keep them together. gpSP's
   recompiled code doesn't change, its C does (memory, video, sound).
+- **Brightness** (every system's Picture settings, 2026-12-16; not yet
+  tried on a Caanoo). The system's own: GPH's SDL sets it with
+  `ioctl(fb, 0x4008445a, {3, value})`, and the menu's four steps are 30,
+  35, 40, 50 (`common.ini` `[display] brightness = 1..4`, 3 when missing or
+  out of range). The row starts at the system's level; a change is sent at
+  once and the system's level is sent back at exit. Nothing is saved:
+  common.ini is on the internal flash, read and never written (the user
+  chose that over saving it there, 2026-12-16). `RETRO_COMMON_INI` points
+  at another common.ini (the test's). `tests/test_brightness.sh`.
 - **Screen sync** (every system's Picture settings; On to start with,
   2026-12-14). The Caanoo's LCD refreshes at 105.75 Hz and pictures used
   to be copied into it while it showed them (tearing), paced by a clock

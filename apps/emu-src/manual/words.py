@@ -141,17 +141,17 @@ MENU = dict(
 COMMON = dict(
     kicker='04 · EVERY SYSTEM’S SETTINGS', title='SETTINGS',
     lede='Each system has its own settings: changing the SNES’s leaves the NES’s alone. These are the ones every system has. HOME, Settings in a game; HELP I in a game list.',
-    fig=('figures/shots/settings_1.png', 'A Game Boy game’s settings, first page. Stick up and down picks a row, left and right changes it; the bottom line explains the row.'),
+    fig=('figures/shots/settings_1.png', 'A Game Boy game’s settings: up and down picks a row, left and right changes it.'),
     cards=[
         ('Settings for', 'TOP ROW', '<b>All games</b> or <b>This game</b>. This game keeps every change you make from then on for that game alone (in <code>saves/&lt;system&gt;/&lt;game&gt;.cfg</code>). All games drops them again.'),
         ('Screen size', 'PICTURE', '<b>1:1</b> is the game’s own pixels, sharpest, with a border. <b>Fit</b> is as big as keeps the shape, <b>8:7</b> square pixels, <b>Full</b> the shape a TV showed, or the whole screen.'),
         ('Smoothing', 'PICTURE', 'Softens a picture that has been made bigger. Off is sharp and a little faster.'),
         ('Show FPS', 'PICTURE', 'Pictures drawn per second, in the corner. Most games want 60 (50 for European ones; Doom 35).'),
-        ('Screen sync', 'PICTURE', '<b>On</b>: no tearing, and the screen’s rate set to suit the game, so every frame shows for the same time. <b>Swap only</b>: no tearing, a slight stagger. <b>Off</b>: tearing.'),
+        ('Screen sync', 'PICTURE', '<b>On</b>: no tearing, the screen’s rate suited to the game. <b>Swap only</b>: no tearing, a slight stagger. <b>Off</b>: tearing.'),
+        ('Brightness', 'PICTURE', 'The Caanoo’s own, in its menu’s four steps. Starts at the menu’s; a change lasts until you quit. Not yet tried on a Caanoo.'),
         ('Frameskip', 'EMULATION', '<b>Auto</b> skips drawing a picture only when the game falls behind and skipping really helps. Off draws every one. Leave it on Auto.'),
         ('CPU speed', 'EMULATION', 'The Caanoo’s speed in MHz. 533 is normal; 600 to 780 overclock it. Heavier systems start at 740. Next start.'),
-        ('Buttons', 'BUTTONS', 'What each Caanoo button does in a game. Turbo buttons press themselves; Turbo speed sets how fast.'),
-        ('USB controller', 'BUTTONS', 'Teaches the app a USB controller’s buttons (press B, then what it asks). Kept for every BENCO app.'),
+        ('Buttons', 'BUTTONS', 'What each Caanoo button does in a game. Turbo buttons press themselves. <b>USB controller</b>: B, then what it asks, teaches a pad’s buttons, for every BENCO app.'),
     ],
     body=[
         '<b>“Next start”</b> in a row’s explanation means the change takes hold when the game next starts. Reset game in the menu does that for you.',
