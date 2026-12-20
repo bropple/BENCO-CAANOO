@@ -48,7 +48,9 @@ Caanoo is as it was.
 ## BENCO Emulators
 
 One app for every system, with one HOME menu, save states, screenshots,
-favorites, and settings per system and per game. Each system runs as its own
+favorites, and settings per system and per game. Game lists can be names or a
+grid of pictures: your own screenshots, or box art that `game/emu/boxart.py`
+fetches from a computer (`BOXART.txt` says how, on Windows, macOS and Linux). Each system runs as its own
 program (`game/emu/bin/`), so a crash in one emulator does not take the
 others with it.
 

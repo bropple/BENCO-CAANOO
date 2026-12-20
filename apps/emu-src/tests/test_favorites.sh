@@ -50,7 +50,7 @@ up() { echo "$1 3 1 30"; echo "$(($1 + 2)) 3 1 128"; }
 { press 10 "$B"; } | events "$W/ev.1"
 { down 10; press 20 "$X"; press 40 "$Y"; } | events "$W/ev.2"
 { up 10; press 20 "$B"; press 40 "$B"; } | events "$W/ev.3"
-{ press 60 "$HOME"; for i in 0 1 2 3 4 5; do down $((70 + i * 6)); done; press 110 "$B"; } | events "$W/ev.4"
+{ press 60 "$HOME"; for i in 0 1 2 3 4 5; do down $((70 + i * 6)); done; down 106; press 110 "$B"; } | events "$W/ev.4"
 { press 20 "$X"; press 40 "$Y"; press 70 "$HOME"; } | events "$W/ev.5"
 
 (cd "$W/sd/game/emu" && sh ./emu.gpe >"$W/emu.out" 2>&1) || true

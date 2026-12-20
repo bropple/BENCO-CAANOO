@@ -42,11 +42,13 @@ echo "1234:5678 B=1" >"$W/3/usbpads.txt"
 { echo "10 3 1 255"; echo "12 3 1 128"; key 20 $((0x122)); key 30 $((0x120)); } | events "$W/pad.3"
 # run 4: Caanoo buttons (B 290, Y 289, HOME 294) and the pad's buttons
 { key 10 290; key 60 294; key 90 290
-  echo "100 3 1 255"; echo "260 3 1 128"                       # Down held to the last row (Restore defaults)
-  echo "270 3 1 0"; echo "272 3 1 128"                         # Up: USB controller
+  echo "100 3 1 255"; echo "260 3 1 128"                       # Down held to the last row (All systems: Menu effect)
+  echo "264 3 1 0"; echo "266 3 1 128"                         # Up: Game lists (All systems)
+  echo "268 3 1 0"; echo "270 3 1 128"                         # Up: Restore defaults
+  echo "272 3 1 0"; echo "274 3 1 128"                         # Up: USB controller
   key 280 290                                                  # B: set up
   key 370 289; key 380 289; key 400 289; } | events "$W/ev.4"  # Y: skip Select, Home; then back
-{ for f in 70 74 78 82; do echo "$f 3 17 1"; echo "$((f + 2)) 3 17 0"; done   # the pad's hat: down to Settings
+{ for f in 70 74 78 82 86; do echo "$f 3 17 1"; echo "$((f + 2)) 3 17 0"; done   # the pad's hat: down to Settings (past Photos)
   key 300 $((0x123)); key 310 $((0x121)); key 320 $((0x120)); key 330 $((0x122))   # top, right, bottom, left
   key 340 $((0x124)); key 350 $((0x125)); key 360 $((0x129)); } | events "$W/pad.4"   # L, R, Start (button 10)
 

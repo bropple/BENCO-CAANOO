@@ -39,7 +39,7 @@ open(sys.argv[1], "wb").write(out)' "$1"
 B="1 290"; HOME="1 294"
 press() { echo "$1 $2 1"; echo "$(($1 + 2)) $2 0"; }
 down() { echo "$1 3 1 250"; echo "$(($1 + 2)) 3 1 128"; }
-{ press 10 "$B"; press 150 "$HOME"; for i in 0 1 2 3 4 5; do down $((160 + i * 6)); done; press 200 "$B";
+{ press 10 "$B"; press 150 "$HOME"; for i in 0 1 2 3 4 5; do down $((160 + i * 6)); done; down 196; press 200 "$B";
   press 260 "$HOME"; } | events "$W/ev.1"
 { press 10 "$B"; } | events "$W/ev.2"
 { press 10 "$B"; } | events "$W/ev.3"

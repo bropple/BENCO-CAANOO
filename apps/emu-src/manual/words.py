@@ -16,7 +16,7 @@ COVER_LINES = [
     ('Ten systems', 'NES to PlayStation, Doom and Cave Story.'),
     ('One menu', 'HOME, in any game.'),
     ('Every setting', 'What it does, and what it costs.'),
-    ('Too slow?', 'Page 10, in order.'),
+    ('Too slow?', 'Page 11, in order.'),
 ]
 
 LETTER = [
@@ -45,6 +45,7 @@ KEYS = [
 CONTENTS = [
     ('Where things go', 'The SD card’s folders, one per system'),
     ('The lists', 'Systems, games, favorites'),
+    ('Pictures', 'Grids, box art, Photos'),
     ('The HOME menu', 'States, screenshots, quitting'),
     ('Every system’s settings', 'Size, sync, frameskip, CPU speed, buttons'),
     ('Each system’s own', 'NES to Genesis'),
@@ -82,7 +83,7 @@ WHERE = dict(
     ],
     body=[
         '<b>Unzipped.</b> Games go in as they are, not in <code>.zip</code> files. The list shows a disc once, however many files it has.',
-        '<b>BIOS files</b> are optional. <code>gba_bios.bin</code> (the Game Boy Advance; a built-in one is used without it), <code>scph1001.bin</code> or another PS1 BIOS (a built-in one runs most games), <code>disksys.rom</code> (Famicom Disk System games need it), <code>snesadvance.dat</code> (the SNES speed-hack list, page 07).',
+        '<b>BIOS files</b> are optional. <code>gba_bios.bin</code> (the Game Boy Advance; a built-in one is used without it), <code>scph1001.bin</code> or another PS1 BIOS (a built-in one runs most games), <code>disksys.rom</code> (Famicom Disk System games need it), <code>snesadvance.dat</code> (the SNES speed-hack list, page 08).',
         '<b>Saves</b> are written to <code>saves/&lt;system&gt;/</code> when you quit or go back to the list. Quit from the menu or by holding HOME, not with the power switch, or the save is lost.',
     ],
     note='The app brings the folders. The games are yours to bring.',
@@ -98,6 +99,7 @@ LISTS = dict(
     keys=[
         ['Stick up, down', 'move', 'move'],
         ['L, R', '', 'a page (hold to keep going)'],
+        ['Stick left, right', '', 'move, in a grid of pictures (page 05)'],
         ['B', 'open it', 'start the game'],
         ['X', '', 'make it a favorite, or not'],
         ['Y', '', 'back to the systems'],
@@ -113,8 +115,32 @@ LISTS = dict(
 )
 
 # ---------------------------------------------------------------- 03
+PICTURES = dict(
+    kicker='03 · PICTURES', title='GAMES AS PICTURES',
+    lede='A game list can be a grid of pictures instead of names: your own screenshots, or box art from the internet. And every game keeps its screenshots, to look through from its menu.',
+    fig_shots=('figures/shots/grid_shots.png', 'Game lists: Screenshots. Six to a page, the name under each.'),
+    fig_boxes=('figures/shots/grid_boxes.png', 'Game lists: Box art. Eight to a page; a game with no box shows its screenshot.'),
+    fig_photos=('figures/shots/photos.png', 'Photos, from a game’s HOME menu: its screenshots, newest first.'),
+    keys_head=['press', 'in Photos'],
+    keys=[
+        ['Stick left, right', 'the screenshot before, after (L and R too)'],
+        ['A', 'make it the game’s picture in the grid'],
+        ['X', 'delete it: B to be sure'],
+        ['B', 'hide the bar, or show it'],
+        ['Y, HOME', 'back to the menu'],
+    ],
+    body=[
+        '<b>Game lists</b>, under All systems in Settings, picks Names, Screenshots or Box art for every system at once.',
+        '<b>Screenshots</b> come from the HOME menu’s Screenshot: the newest is the game’s picture, unless you pick one in Photos with A. A game with no picture gets a plain tile with its name on it.',
+        '<b>Box art</b> is put on the card by a computer. <code>boxart.py</code>, in <code>game/emu/</code>, looks at each game on the card, works out which game it is, and fetches its box from the libretro thumbnails. <code>BOXART.txt</code> beside it says how, on Windows, macOS and Linux. A game with no box shows its screenshot, then its name.',
+        '<b>The pictures</b> are kept in <code>art/</code> at the card’s root, one folder a system. Your screenshots stay in <code>photo/</code>.',
+    ],
+    note='Each game has been photographed. The photographs are filed by name.',
+)
+
+# ---------------------------------------------------------------- 04
 MENU = dict(
-    kicker='03 · THE HOME MENU', title='PRESS HOME',
+    kicker='04 · THE HOME MENU', title='PRESS HOME',
     lede='In any game, HOME stops the game and opens the menu. B chooses, Y goes back to the game.',
     fig=('figures/shots/menu.png', 'The menu. The number beside Save state and Load state is the slot.'),
     rows_head=['row', 'what it does'],
@@ -122,8 +148,9 @@ MENU = dict(
         ['Resume', 'back to the game'],
         ['Save state', 'the whole game as it is now, in one of 4 slots (stick left and right picks the slot). Saving over a slot asks first: B again.'],
         ['Load state', 'back to a saved state. Asks first. The menu shows when each slot was saved.'],
-        ['Screenshot', 'the game’s picture at its own size, as <code>photo/&lt;game&gt; 001.png</code>, then 002...'],
-        ['Settings', 'pages 06 to 09'],
+        ['Screenshot', 'the game’s picture at its own size, as <code>photo/&lt;game&gt; 001.png</code>, then 002... It becomes the game’s picture in a grid list too.'],
+        ['Photos', 'this game’s screenshots, to look through (page 05). The number is how many.'],
+        ['Settings', 'pages 07 to 10'],
         ['Reset game', 'starts the game over. After a setting marked “Next start”, it starts the emulator again too, so the setting takes hold.'],
         ['Game list', 'back to the list, saving first'],
         ['Quit', 'back to the Caanoo’s menu, saving first'],
@@ -131,6 +158,7 @@ MENU = dict(
     ],
     body=[
         '<b>Hold HOME</b> for a second, anywhere in a game, to save and quit straight away.',
+        '<b>The menu comes on</b> as an old TV’s picture did, and goes the same way. A new screen slides in from the right; going back, the one before slides in from the left. Menu effects, under All systems in Settings, turns both off.',
         '<b>States and saves are different.</b> A game’s own save (its save points, its memory card) is kept in <code>.srm</code> and written when you leave. A state is the emulator’s snapshot of everything, any time, in <code>.st1</code> to <code>.st4</code>. States from one NES emulator don’t load in the other.',
         '<b>Cave Story</b> has no states: it saves at its own save points.',
     ],
@@ -139,30 +167,33 @@ MENU = dict(
 
 # ---------------------------------------------------------------- 04
 COMMON = dict(
-    kicker='04 · EVERY SYSTEM’S SETTINGS', title='SETTINGS',
+    kicker='05 · EVERY SYSTEM’S SETTINGS', title='SETTINGS',
     lede='Each system has its own settings: changing the SNES’s leaves the NES’s alone. These are the ones every system has. HOME, Settings in a game; HELP I in a game list.',
-    fig=('figures/shots/settings_1.png', 'A Game Boy game’s settings: up and down picks a row, left and right changes it.'),
+    fig=('figures/shots/settings_1.png', 'A Game Boy game’s settings. Up, down: a row; left, right: change it.'),
     cards=[
-        ('Settings for', 'TOP ROW', '<b>All games</b> or <b>This game</b>. This game keeps every change you make from then on for that game alone (in <code>saves/&lt;system&gt;/&lt;game&gt;.cfg</code>). All games drops them again.'),
-        ('Screen size', 'PICTURE', '<b>1:1</b> is the game’s own pixels, sharpest, with a border. <b>Fit</b> is as big as keeps the shape, <b>8:7</b> square pixels, <b>Full</b> the shape a TV showed, or the whole screen.'),
+        ('Settings for', 'TOP ROW', '<b>All games</b> or <b>This game</b>: This game keeps your changes from then on for that game alone (<code>saves/&lt;system&gt;/&lt;game&gt;.cfg</code>). All games drops them.'),
+        ('Screen size', 'PICTURE', '<b>1:1</b>: the game’s own pixels, sharpest. <b>Fit</b>: as big as keeps the shape. <b>8:7</b>: square pixels. <b>Full</b>: a TV’s shape, or the whole screen.'),
         ('Smoothing', 'PICTURE', 'Softens a picture that has been made bigger. Off is sharp and a little faster.'),
         ('Show FPS', 'PICTURE', 'Pictures drawn per second, in the corner. Most games want 60 (50 for European ones; Doom 35).'),
         ('Screen sync', 'PICTURE', '<b>On</b>: no tearing, the screen’s rate suited to the game. <b>Swap only</b>: no tearing, a slight stagger. <b>Off</b>: tearing.'),
-        ('Brightness', 'PICTURE', 'The Caanoo’s own, in its menu’s four steps. Starts at the menu’s; a change lasts until you quit. Not yet tried on a Caanoo.'),
+        ('Brightness', 'PICTURE', 'The Caanoo’s own, in its menu’s four steps, from the menu’s; until you quit. Not yet tried on a Caanoo.'),
         ('Frameskip', 'EMULATION', '<b>Auto</b> skips drawing a picture only when the game falls behind and skipping really helps. Off draws every one. Leave it on Auto.'),
         ('CPU speed', 'EMULATION', 'The Caanoo’s speed in MHz. 533 is normal; 600 to 780 overclock it. Heavier systems start at 740. Next start.'),
-        ('Buttons', 'BUTTONS', 'What each Caanoo button does in a game. Turbo buttons press themselves. <b>USB controller</b>: B, then what it asks, teaches a pad’s buttons, for every BENCO app.'),
+        ('Buttons', 'BUTTONS', 'Each Caanoo button’s job in a game; turbo ones press themselves. <b>USB controller</b> teaches a pad, for every BENCO app.'),
+        ('Restore defaults', 'BUTTONS', 'The system’s settings back as they came. All systems is left alone.'),
+        ('Game lists', 'ALL SYSTEMS', '<b>Names</b>, <b>Screenshots</b> or <b>Box art</b>: every system’s game list, and Favorites (page 05).'),
+        ('Menu effects', 'ALL SYSTEMS', 'The HOME menu coming on as an old TV did, and screens sliding in. <b>Off</b> for neither.'),
     ],
     body=[
         '<b>“Next start”</b> in a row’s explanation means the change takes hold when the game next starts. Reset game in the menu does that for you.',
-        '<b>Restore defaults</b>, the last row, puts the system’s settings back as they came.',
+        '<b>All systems</b>, the last two rows, are the app’s own: changing them in one system changes them in every one.',
     ],
     note='Every system has its own settings. They have been kept apart deliberately.',
 )
 
 # ---------------------------------------------------------------- 05
 SYSTEMS = dict(
-    kicker='05 · EACH SYSTEM’S OWN', title='PER SYSTEM',
+    kicker='06 · EACH SYSTEM’S OWN', title='PER SYSTEM',
     lede='Under Emulation, each system has a few settings of its own. Most change how the game looks or sounds; some trade accuracy for speed.',
     rows_head=['system', 'setting', 'what it does'],
     rows=[
@@ -194,7 +225,7 @@ SYSTEMS = dict(
 
 # ---------------------------------------------------------------- 06
 PS1 = dict(
-    kicker='06 · THE PLAYSTATION', title='THE BIG ONE',
+    kicker='07 · THE PLAYSTATION', title='THE BIG ONE',
     lede='The PlayStation is the most the Caanoo is asked to do. Many games run; the 3D ones need help. Its settings are mostly about where that help comes from.',
     fig=('figures/shots/ps1_settings_1.png', 'The PS1’s settings, first page.'),
     fig_game=('figures/shots/game_ps1.png', 'A PS1 game at Screen size 1:1.'),
@@ -219,7 +250,7 @@ PS1 = dict(
 
 # ---------------------------------------------------------------- 07
 DOOM = dict(
-    kicker='07 · DOOM AND CAVE STORY', title='TWO GAMES',
+    kicker='08 · DOOM AND CAVE STORY', title='TWO GAMES',
     lede='Two systems are single games: Doom (its WAD files) and Cave Story (the free PC version). They have their own buttons and settings.',
     doom_title='DOOM',
     doom=[
@@ -242,7 +273,7 @@ DOOM = dict(
 
 # ---------------------------------------------------------------- 08
 SLOW = dict(
-    kicker='08 · WHEN A GAME RUNS BADLY', title='WHAT TO TRY',
+    kicker='09 · WHEN A GAME RUNS BADLY', title='WHAT TO TRY',
     lede='Slow pictures, crunchy sound and freezes have causes, and the fixes have an order. Start at the top of each row and stop when it is right.',
     rows_head=['if', 'try, in order'],
     rows=[

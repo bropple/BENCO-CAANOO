@@ -38,7 +38,7 @@ run() {      # name, frames, shots (events in $W/<name>.ev, if any)
         "$HERE/../../game/emu/bin/gb.bin" "$W/roms/gb/one.gbc" 2>"$W/$1.log") || {
         cat "$W/$1.log"; echo "FAIL: the emulator exited with an error"; exit 1; }
 }
-# HOME, down 4 to Settings, B (it opens on Screen size); down 4 to Brightness
+# HOME, down 5 to Settings (past Photos), B (it opens on Screen size); down 4 to Brightness
 # (Smoothing, Show FPS, Screen sync, Brightness); B, B (3 -> 4 -> 1);
 # Y out of Settings, Y out of the menu; HOME held: quit
 events "$W/a.ev" <<'EV'
@@ -52,6 +52,8 @@ events "$W/a.ev" <<'EV'
 84 3 1 128
 88 3 1 250
 90 3 1 128
+92 3 1 250
+94 3 1 128
 96 1 290 1
 98 1 290 0
 104 3 1 250

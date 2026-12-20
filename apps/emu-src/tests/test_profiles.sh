@@ -40,7 +40,7 @@ run() {      # name, game, frames, shots (events in $W/<name>.ev, if any)
     cp "$W/config/settings_gb.cfg" "$W/$1.global.cfg"      # both files as this run left them
     if [ -f "$W/saves/gb/one.cfg" ]; then cp "$W/saves/gb/one.cfg" "$W/$1.own.cfg"; fi
 }
-# HOME, down 4 to Settings, B (it opens on Screen size); up to "Settings for",
+# HOME, down 5 to Settings (past Photos), B (it opens on Screen size); up to "Settings for",
 # B (This game); down to Screen size, B (Fit -> Full); Y out of Settings, Y out
 # of the menu; HOME held: quit
 MENU='60 1 294 1
@@ -53,6 +53,8 @@ MENU='60 1 294 1
 84 3 1 128
 88 3 1 250
 90 3 1 128
+92 3 1 250
+94 3 1 128
 96 1 290 1
 98 1 290 0'
 events "$W/a.ev" <<<"$MENU

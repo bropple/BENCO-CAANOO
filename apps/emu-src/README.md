@@ -43,12 +43,16 @@ libretro-common, 2026-12-13).
 
 ## The manual
 
-`manual/` builds `game/emu/MANUAL.pdf`, an 11-page booklet in the BENCO house
+`manual/` builds `game/emu/MANUAL.pdf`, a 12-page booklet in the BENCO house
 style (as BENCO Themes' guide): `words.py` holds every word, `build.py` the
 layout (BENCmag's `floor/house.py`), `figures.sh` the screenshots (the real
-emulator under qemu on a made-up SD card; `ST3=` a Legends save state for
-the PS1 picture). It needs BENCmag beside this repo and a BENCO design system
-checkout as `$BENCSITE`. Check it with BENCmag's `tools/check.py`.
+emulator under qemu on a made-up SD card; a Legends save state for the PS1
+picture: `my-games/saves/ps1/legends.st3`, used when there, or `ST3=`).
+It needs BENCmag beside this repo and a BENCO design system
+checkout as `$BENCSITE`: one with `benco-design-system/brand/` (the wordmark
+and the flag; `kde/`'s copy lacks them, and the PDF then shows broken pictures
+without an error). A shallow read-only clone of BENCsite in a scratch folder
+does (2026-12-20). Check it with BENCmag's `tools/check.py`.
 
 ## Tests
 
@@ -122,6 +126,68 @@ benchmark apps are in `apps/retired/`):
   more, the list follows the bar and the footer's right shows the place
   (`3/8`). `tests/test_systems.sh`: eight rows, down to PlayStation and
   back, the footer left clear, B on the last row.
+- **Photos, the menu effect, grid game lists** (2026-12-20; the first two
+  ported from the RG34XXSP's launcher, `rg34xxsp_re/src/common/ui.h` and
+  `photos.h`; the grid the tester's request, the user's design, mockups in
+  `mockups/`). Code in `frontend/photos.h` and `frontend/grid.h`.
+  - **Photos** (HOME menu, after Screenshot; every row below it moved
+    down one, and the tests that count rows with it): this game's
+    `photo/<game> *.png`, newest first; A makes one the game's grid picture,
+    X then B deletes. PNGs are read by our own inflate (stored, fixed and
+    dynamic blocks) and filters, every color type and depth, not
+    interlaced, up to 1 Mpixel; small ones shown in whole steps, big ones
+    averaged down.
+  - **Menu effect**: `game_menu` grabs the screen, the first menu picture
+    comes through 9 steps (a line of light widening, then the box opening,
+    bright at first), and Resume closes it in 8 (`fx_*`). Steps are paced
+    like menu frames but don't count as test frames (`RETRO_FX_DUMP=dir`
+    writes each); in tests they don't feed sound either.
+  - **Wipes** (`slide_next`, `slide_run`): a step into a screen (a
+    system's games, Favorites, Settings, Photos) slides it in from the right
+    in 12 steps, a step back from the left, on the next whole-screen
+    `present`. The system list and a game list are different programs, and
+    the screen is cleared between them (the 24/16-bit switch, left alone):
+    the one leaving writes its picture to `RETRO_PIC` (emu.gpe:
+    `/usr/ramfs/emu_screen`, none without the RAM disk), the next starts
+    with `RETRO_SLIDE=1` or `-1` and slides from it (`slide_save`,
+    `slide_load`). So on the device the screen goes black while the next
+    program loads, as before, then the old list shows and slides away.
+    `tests/test_slide.sh`.
+  - **Settings, All systems** (after Restore defaults, which leaves them):
+    Game lists (Names, Screenshots, Box art) and Menu effects (the menu's
+    and the wipes), in
+    `config/emu.cfg` (`game_lists=`, `menu_effect=`; `RETRO_LISTS`,
+    `RETRO_FX` for a run).
+  - **Tiles**: `art/<system>/<game>.shot` (96x72 box) written from each
+    screenshot unless the player chose one (flag 1), `.box` (64x86) by
+    `game/emu/boxart.py` on a PC. "BTL1", w, h, flags, 3 zero bytes,
+    RGB565. The grid reads only these (14 KB at most each), never a PNG,
+    so a page of 8 is quick on the device.
+  - **The grids**: Screenshots 3 x 2 with names, Box art 4 x 2 without;
+    each mode falls back to the other tile, then a plain tile with the
+    name. Favorites too. A Settings change from the list (HELP I) takes
+    effect when Settings closes.
+  - **`boxart.py`** (Python 3 standard library only): identifies each ROM by
+    CRC32 against libretro-database's No-Intro DATs (SNES copier headers
+    left out), a GBA game code, a PS1 disc serial from SYSTEM.CNF (raw or
+    ISO sectors; .cue, .m3u), else by name against the thumbnail repo's
+    file list (GitHub's tree API: two requests a system), else
+    `art/boxart_names.txt` by hand. Follows libretro-thumbnails' git
+    symlinks; prefers the plain release, USA, World, Europe, Japan, then
+    English, then the first revision (a "Rev 1" ranked below another
+    region once: Tetris on the Game Boy came out as the Japanese one).
+    With no card given it uses the card it is on (`../..`); errors (no
+    roms/, no internet, macOS python.org's missing certificates) are
+    plain sentences, and a double-click on Windows waits for Enter at the
+    end. `game/emu/BOXART.txt`: how to run it on Windows, macOS, Linux.
+    Tried 2026-12-20 on a made-up card: the user's Legends .img by
+    its serial, Cave Story by name, the rest by name, by hand and (with a
+    stand-in DAT entry: no commercial cartridge ROM here) by CRC and game
+    code.
+  - `tests/test_photos.sh` (the viewer, three PC PNGs of different kinds
+    checked pixel for pixel, A, delete, the effect's steps),
+    `tests/test_grid.sh` (both grids, fallbacks, scrolling, Favorites, the
+    setting).
 - **USB keyboards and pads** (`../common/usbin.h`, DESIGN_RULES.md; the
   user's request, 2026-12-13): `input_poll` keeps the Caanoo's own buttons
   in `dev_keys` and adds `usbin_poll()`'s each frame, so the lists, menus

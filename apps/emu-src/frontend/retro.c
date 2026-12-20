@@ -771,20 +771,33 @@ static void text(int x, int y, const char *s, uint32_t rgb) { text_f(1, x, y, s,
 static void small(int x, int y, const char *s, uint32_t rgb) { text_f(0, x, y, s, rgb, 0, SCR_W); }
 static void text_right(int rx, int y, const char *s, uint32_t rgb) { text(rx - (int)strlen(s) * FONT16_W, y, s, rgb); }
 
-/* copy rows of the UI buffer to the screen */
-static void present(int y, int h)
+/* copy rows of a 24-bit picture (the UI buffer) to the screen */
+static void present_buf(const uint8_t *src, int y, int h)
 {
     if (fb_bpp == 2) {                      /* each row made 16-bit in a cached buffer, then copied */
         static uint16_t row[SCR_W];
         for (int j = y; j < y + h && j < SCR_H; j++) {
-            const uint8_t *s = ui_buf + j * SCR_W * 3;
+            const uint8_t *s = src + j * SCR_W * 3;
             for (int i = 0; i < SCR_W; i++, s += 3)
                 row[i] = (uint16_t)((s[2] & 0xf8) << 8 | (s[1] & 0xfc) << 3 | s[0] >> 3);
             memcpy(fb + j * fb_stride, row, sizeof row);
         }
         return;
     }
-    for (int j = y; j < y + h && j < SCR_H; j++) memcpy(fb + j * fb_stride, ui_buf + j * SCR_W * 3, SCR_W * 3);
+    for (int j = y; j < y + h && j < SCR_H; j++) memcpy(fb + j * fb_stride, src + j * SCR_W * 3, SCR_W * 3);
+}
+
+/* the UI buffer to the screen; a whole new screen after slide_next set: wiped in (photos.h) */
+static int slide_next, slide_have_old;
+static void slide_run(int dir, const uint8_t *src);
+static void present(int y, int h)
+{
+    if (slide_next && y == 0 && h >= SCR_H) {
+        int d = slide_next;
+        slide_next = 0;
+        slide_run(d, ui_buf);
+    }
+    present_buf(ui_buf, y, h);
 }
 
 /* the house colors (the BENCO theme) */
@@ -1395,8 +1408,40 @@ static void bright_load(void)
     logf_("brightness: the system's %d\n", bright_sys);
 }
 
+/* ------------------------------------------------------------------ the app's own settings
+ * config/emu.cfg, for every system (2026-12-20): how the game lists look, the menu
+ * effect. At the end of Settings, under "All systems", after Restore defaults
+ * (which leaves them be). */
+enum { LIST_NAMES, LIST_SHOTS, LIST_BOXES, LIST_N };
+static const char *const list_names[LIST_N] = {"Names", "Screenshots", "Box art"};
+static int app_lists = LIST_NAMES;          /* the game lists: names, or grids of pictures (grid.h) */
+static int app_fx = 1;                      /* the menu effects: the HOME menu's, the wipes (photos.h) */
+static char app_cfg_path[320];
+
+static void app_cfg_load(void)
+{
+    snprintf(app_cfg_path, sizeof app_cfg_path, "%s/emu.cfg", conf_dir);
+    FILE *f = fopen(app_cfg_path, "r");
+    char line[96];
+    int v;
+    while (f && fgets(line, sizeof line, f))
+        if (sscanf(line, "menu_effect=%d", &v) == 1) app_fx = v != 0;
+        else if (sscanf(line, "game_lists=%d", &v) == 1 && v >= 0 && v < LIST_N) app_lists = v;
+    if (f) fclose(f);
+    if (getenv("RETRO_FX")) app_fx = atoi(getenv("RETRO_FX")) != 0;   /* tests: for this run */
+    if (getenv("RETRO_LISTS")) app_lists = atoi(getenv("RETRO_LISTS")) % LIST_N;
+}
+
+static int write_file_(const char *path, const void *p, size_t n);
+static void app_cfg_save(void)
+{
+    char t[64];
+    int n = snprintf(t, sizeof t, "game_lists=%d\nmenu_effect=%d\n", app_lists, app_fx);
+    write_file_(app_cfg_path, t, (size_t)n);
+}
+
 /* ------------------------------------------------------------------ settings menu */
-enum { ROW_HEAD, ROW_SET, ROW_BTN, ROW_PAD, ROW_DEFAULTS, ROW_PROFILE, ROW_BRIGHT };
+enum { ROW_HEAD, ROW_SET, ROW_BTN, ROW_PAD, ROW_DEFAULTS, ROW_PROFILE, ROW_BRIGHT, ROW_LISTS, ROW_FX };
 typedef struct { int kind, idx; const char *head; } Row;
 
 static int settings_rows(Row *r)
@@ -1418,6 +1463,9 @@ static int settings_rows(Row *r)
     for (int i = 0; rows_after_buttons[i] >= 0; i++) r[n++] = (Row){ROW_SET, rows_after_buttons[i], 0};
     r[n++] = (Row){ROW_PAD, 0, 0};
     r[n++] = (Row){ROW_DEFAULTS, 0, 0};
+    r[n++] = (Row){ROW_HEAD, 0, "All systems"};
+    r[n++] = (Row){ROW_LISTS, 0, 0};
+    r[n++] = (Row){ROW_FX, 0, 0};
     return n;
 }
 
@@ -1470,7 +1518,7 @@ static int pad_setup(void)
 /* returns 0 normally, -1 if the test run ended in here */
 static int settings_menu(void)
 {
-    Row rows[32];
+    Row rows[48];
     int n = settings_rows(rows), sel = 0, top = 0, dirty = 1, changed = 0;
     while (rows[sel].kind != ROW_SET) sel++;   /* on Screen size, as always: "Settings for" is above it */
     const int vis = 11;
@@ -1500,6 +1548,14 @@ static int settings_menu(void)
         } else if (lr && r->kind == ROW_BTN) {
             map[r->idx] = (map[r->idx] + lr + ACT_N) % ACT_N;
             dirty = changed = 1;
+        } else if (lr && r->kind == ROW_LISTS) {
+            app_lists = (app_lists + lr + LIST_N) % LIST_N;
+            app_cfg_save();
+            dirty = 1;
+        } else if (lr && r->kind == ROW_FX) {
+            app_fx = !app_fx;
+            app_cfg_save();
+            dirty = 1;
         } else if ((pressed & K_B) && r->kind == ROW_PAD && usbin_dinput_pad() >= 0) {
             if (pad_setup() < 0) return -1;
             dirty = 1;
@@ -1514,6 +1570,10 @@ static int settings_menu(void)
                              : r->kind == ROW_BTN ? "What this Caanoo button does in a game"
                              : r->kind == ROW_PAD ? "B: teach it a USB pad's buttons (XInput needs none)"
                              : r->kind == ROW_BRIGHT ? "The Caanoo's own, 1 dimmest. Not kept on quit"
+                             : r->kind == ROW_FX ? "An old TV's HOME menu; screens slide in"
+                             : r->kind == ROW_LISTS ? (app_lists == LIST_NAMES ? "Game lists as names, as many as fit"
+                                                       : app_lists == LIST_SHOTS ? "Pictures from Screenshot (HOME menu)"
+                                                       : "Box fronts: boxart.py (on a PC) puts them on")
                              : r->kind == ROW_PROFILE ? (profile_on ? "This game keeps its own; All games drops them"
                                                                     : "This game: its own settings, from these")
                              : "Press B to set everything back";
@@ -1537,6 +1597,12 @@ static int settings_menu(void)
                 } else if (w->kind == ROW_BRIGHT) {
                     snprintf(label, sizeof label, "Brightness");
                     snprintf(val, sizeof val, "< %d >", bright);
+                } else if (w->kind == ROW_LISTS) {
+                    snprintf(label, sizeof label, "Game lists");
+                    snprintf(val, sizeof val, "< %s >", list_names[app_lists]);
+                } else if (w->kind == ROW_FX) {
+                    snprintf(label, sizeof label, "Menu effects");
+                    snprintf(val, sizeof val, "< %s >", app_fx ? "On" : "Off");
                 } else if (w->kind == ROW_PAD) {
                     snprintf(label, sizeof label, "USB controller");
                     snprintf(val, sizeof val, "%s", usbin_dinput_pad() >= 0 ? "Set up" : "none");
@@ -2327,6 +2393,8 @@ static int state_load(int slot)
     return ok;
 }
 
+#include "photos.h"                         /* the viewer, tiles, the menu effect */
+
 /* ------------------------------------------------------------------ screenshots
  * PNG, 8-bit RGB, stored (uncompressed) deflate blocks: no zlib needed, and the
  * Caanoo's photo viewer reads it. photo/<game> 001.png, the first number free. */
@@ -2421,6 +2489,7 @@ static int screenshot(void)
     }
     if (num && write_file(path, png, n) != 0) num = 0;
     if (num) logf_("screenshot: %s (%ux%u)\n", path, shot_w, shot_h);
+    if (num) tile_from_shot(shot_data, shot_w, shot_h, shot_pitch);   /* the grid game lists' picture */
     {   /* the PS1's GPU renderer: what the next pictures are drawn from, into the log */
         extern int ps1gl_trace_req __attribute__((weak));
         if (&ps1gl_trace_req) ps1gl_trace_req = 2;
@@ -2486,12 +2555,35 @@ static int next_start_changed(void)
     return 0;
 }
 
-static int game_menu(void)
+static int photos_count(void)               /* this game's screenshots */
+{
+    const char *base = strrchr(game_base, '/');
+    char prefix[610];
+    snprintf(prefix, sizeof prefix, "%s ", base ? base + 1 : game_base);
+    Photo *l = NULL;
+    int n = photos_scan(prefix, &l);
+    photos_free(l, n);
+    return n;
+}
+
+static int game_menu_in(void);
+static int game_menu(void)                  /* it comes on, and goes, as an old TV's picture (photos.h) */
+{
+    fx_grab();
+    fx_pending = app_fx;
+    int go = game_menu_in();
+    if (go == GO_RESUME && !fx_pending) fx_close();
+    fx_pending = 0;
+    return go;
+}
+
+static int game_menu_in(void)
 {
     /* Save sound last: the tests count rows to the others */
-    enum { M_RESUME, M_SAVE, M_LOAD, M_SHOT, M_SETTINGS, M_RESET, M_LIST, M_QUIT, M_SOUND, M_N };
-    static const char *const items[M_N] = {"Resume", "Save state", "Load state", "Screenshot", "Settings",
+    enum { M_RESUME, M_SAVE, M_LOAD, M_SHOT, M_PHOTOS, M_SETTINGS, M_RESET, M_LIST, M_QUIT, M_SOUND, M_N };
+    static const char *const items[M_N] = {"Resume", "Save state", "Load state", "Screenshot", "Photos", "Settings",
                                            "Reset game", "Game list", "Quit", "Save sound"};
+    int n_photos = photos_count();
     /* the paused game, darkened, behind the menu */
     for (int y = 0; y < SCR_H; y++) {
         const uint8_t *s = fb + y * fb_stride;
@@ -2573,9 +2665,16 @@ static int game_menu(void)
                 int num = screenshot();
                 if (num) snprintf(status, sizeof status, "Saved in photo/ as number %03d", num), status_ok = 1;
                 else snprintf(status, sizeof status, "Could not save the screenshot"), status_ok = 0;
+                n_photos = photos_count();
                 dirty = 1;
                 break;
             }
+            case M_PHOTOS:                  /* this game's screenshots: where was that dungeon? */
+                slide_next = 1;
+                if (photo_viewer() < 0) return GO_END;
+                slide_next = -1;
+                n_photos = photos_count();
+                break;
             case M_SOUND: {                 /* the last 10 s, for finding crunchy sound */
                 on_ui(), text(SCR_W / 2 - 5 * 8, 200, "Saving...", 0xffffff), present(200, 16);
                 /* numbered: a second save mustn't replace the one that caught it (device, 2026-12-14) */
@@ -2594,7 +2693,9 @@ static int game_menu(void)
                 break;
             }
             case M_SETTINGS:
+                slide_next = 1;
                 if (settings_menu() < 0) return GO_END;
+                slide_next = -1;
                 core_started();
                 break;
             case M_RESET:
@@ -2619,19 +2720,21 @@ static int game_menu(void)
         if (dirty || held >= 0.25) {
             on_ui();
             memcpy(ui_buf, ui_bg, sizeof ui_buf);
-            int x = 50, w = 220, y0 = 6, hgt = 8 + 17 * M_N + 32;    /* ends above the hold bar */
+            /* rows 16 apart since Photos (17 before): it still ends at the hold bar */
+            int x = 50, w = 220, y0 = 4, hgt = 8 + 16 * M_N + 32;
             fill(x, y0, w, hgt, C_BG);
             fill(x, y0, w, 1, C_BAR), fill(x, y0 + hgt - 1, w, 1, C_BAR);
             for (int i = 0; i < M_N; i++) {
-                int y = y0 + 6 + i * 17;
-                if (i == sel) fill(x + 2, y - 1, w - 4, 17, C_BAR);
+                int y = y0 + 6 + i * 16;
+                if (i == sel) fill(x + 2, y - 1, w - 4, 16, C_BAR);
                 uint32_t c = i == sel ? 0xffffff : C_TEXT;
                 text(x + 10, y, items[i], c);
+                char t[16];
                 if (i == M_SAVE || i == M_LOAD) {
-                    char t[16];
                     snprintf(t, sizeof t, "<%d>", slot);
                     text_right(x + w - 8, y, t, i == M_LOAD && !state_exists(slot) ? C_DIM : c);
                 }
+                if (i == M_PHOTOS && n_photos) snprintf(t, sizeof t, "%d", n_photos), text_right(x + w - 8, y, t, C_DIM);
             }
             /* line 1: a question, a problem, or the slot's date; line 2: the keys */
             char info[48] = "";
@@ -2644,12 +2747,15 @@ static int game_menu(void)
                 ic = status_ok ? C_TEXT : C_WARN;
             } else if (sel == M_SAVE || sel == M_LOAD) {
                 slot_info(slot, info, sizeof info);
+            } else if (sel == M_PHOTOS) {
+                snprintf(info, sizeof info, n_photos ? "This game's screenshots" : "No screenshots of this game yet");
             }
-            int ly = y0 + 8 + 17 * M_N + 3;
+            int ly = y0 + 8 + 16 * M_N + 3;
             small(x + 8, ly, info, ic);
             small(x + 8, ly + 13, "B ok  Y back  hold HOME quit", C_DIM);
             hold_bar(held);
-            present(0, SCR_H);
+            fx_box(x, y0, w, hgt);
+            fx_present();
             dirty = 0;
         }
         ui_end();
@@ -2782,6 +2888,8 @@ static int cmp_fav_first(const void *a, const void *b)   /* this system's game l
     return fx != fy ? fy - fx : strcasecmp(x, y);
 }
 
+#include "grid.h"                           /* the game lists as pictures */
+
 /* returns a malloc'd path, or NULL to quit (or go back: list_back) */
 static char *pick_rom(const char *dir, const char *exts)
 {
@@ -2804,20 +2912,29 @@ static char *pick_rom(const char *dir, const char *exts)
     for (int i = 0; i < n; i++) if (!strcmp(names[i], last_game)) sel = i;
     char *chosen = NULL;
     ui_next = now_s();
+    const GridLook *lk = app_lists != LIST_NAMES ? &grid_looks[app_lists] : NULL;
+    if (lk) top = sel - sel % lk->cols - (sel / lk->cols >= lk->rows ? (lk->rows - 1) * lk->cols : 0);
     for (;;) {
         if (!ui_begin()) break;
         int old = sel;
-        if (repeat & K_DOWN) sel++;
-        if (repeat & K_UP) sel--;
-        if (repeat & K_L) sel -= rows;   /* held: it keeps paging */
-        if (repeat & K_R) sel += rows;
+        if (lk) grid_move(lk, n, &sel, &top);
+        else {
+            if (repeat & K_DOWN) sel++;
+            if (repeat & K_UP) sel--;
+            if (repeat & K_L) sel -= rows;   /* held: it keeps paging */
+            if (repeat & K_R) sel += rows;
+        }
         if (sel > n - 1) sel = n - 1;
         if (sel < 0) sel = 0;
         if (sel != old) dirty = 1, tick = 0;
         if (pressed & K_HOME) break;
-        if (pressed & K_Y) { list_back = 1; break; }
+        if (pressed & K_Y) { list_back = 1; slide_save(); break; }   /* the systems slide back over this */
         if (pressed & K_H1) {
+            slide_next = 1;                 /* Settings slides in, the list back */
             if (settings_menu() < 0) break;
+            slide_next = -1;
+            lk = app_lists != LIST_NAMES ? &grid_looks[app_lists] : NULL;   /* Game lists may have changed */
+            top = lk ? sel - sel % lk->cols : sel < rows ? 0 : sel - rows + 1;
             dirty = 1;
         }
         if (n && (pressed & K_X)) {         /* a favorite or not: it moves, the choice follows */
@@ -2825,8 +2942,11 @@ static char *pick_rom(const char *dir, const char *exts)
             fav_toggle(CORE_SYS, was);
             qsort(names, n, sizeof *names, cmp_fav_first);
             for (int i = 0; i < n; i++) if (names[i] == was) sel = i;
-            if (sel < top) top = sel;
-            if (sel >= top + rows) top = sel - rows + 1;
+            if (lk) top = sel < top || sel >= top + lk->cols * lk->rows ? sel - sel % lk->cols : top;
+            else {
+                if (sel < top) top = sel;
+                if (sel >= top + rows) top = sel - rows + 1;
+            }
             dirty = 1, tick = 0;
         }
         if (n && (pressed & (K_B | K_A | K_H2))) {
@@ -2835,6 +2955,25 @@ static char *pick_rom(const char *dir, const char *exts)
             snprintf(chosen, len, "%s/%s", dir, names[sel]);
             snprintf(last_game, sizeof last_game, "%s", names[sel]);
             break;
+        }
+        if (lk) {                           /* the grid: drawn whole when it changes */
+            if (dirty) {
+                ui_frame(CORE_TITLE, NULL, "B start  X favorite  Y systems  I settings");
+                if (!n) {
+                    text(8, 40, "No games yet.", C_TEXT);
+                    text(8, 60, CORE_ROMS_LINE1, C_TEXT);
+                    text(8, 78, CORE_ROMS_LINE2, C_TEXT);
+                } else {
+                    GridItem *it = malloc((size_t)n * sizeof *it);
+                    for (int i = 0; it && i < n; i++) it[i] = (GridItem){CORE_SYS, names[i], fav_find(CORE_SYS, names[i]) >= 0};
+                    if (it) grid_draw(lk, it, n, sel, top, NULL);
+                    free(it);
+                }
+                present(0, SCR_H);
+                dirty = 0;
+            }
+            ui_end();
+            continue;
         }
         if (sel < top) top = sel, dirty = 1;
         if (sel >= top + rows) top = sel - rows + 1, dirty = 1;
@@ -2949,14 +3088,19 @@ static int pick_favorite(char *sys, size_t sys_n, char *path, size_t path_n, cha
         snprintf(key, sizeof key, "%s/%s", systems[list[i].sys].id, list[i].name);
         if (!strcmp(key, last)) sel = i;
     }
+    const GridLook *lk = app_lists != LIST_NAMES ? &grid_looks[app_lists] : NULL;
+    if (lk) top = sel - sel % lk->cols - (sel / lk->cols >= lk->rows ? (lk->rows - 1) * lk->cols : 0);
     ui_next = now_s();
     for (;;) {
         if (!ui_begin()) break;
         int old = sel;
-        if (repeat & K_DOWN) sel++;
-        if (repeat & K_UP) sel--;
-        if (repeat & K_L) sel -= rows;   /* held: it keeps paging */
-        if (repeat & K_R) sel += rows;
+        if (lk) grid_move(lk, n, &sel, &top);
+        else {
+            if (repeat & K_DOWN) sel++;
+            if (repeat & K_UP) sel--;
+            if (repeat & K_L) sel -= rows;   /* held: it keeps paging */
+            if (repeat & K_R) sel += rows;
+        }
         if (sel > n - 1) sel = n - 1;
         if (sel < 0) sel = 0;
         if (sel != old) dirty = 1, tick = 0;
@@ -2970,6 +3114,26 @@ static int pick_favorite(char *sys, size_t sys_n, char *path, size_t path_n, cha
             snprintf(last, last_n, "%s/%s", id, list[sel].name);
             result = 1;
             break;
+        }
+        if (lk) {
+            if (dirty) {
+                ui_frame("Favorites", NULL, "B start  X favorite  Y systems  HOME quit");
+                if (!n) {
+                    text(8, 40, "No favorites yet.", C_TEXT);
+                    text(8, 60, "X on a game in a game list", C_TEXT);
+                    text(8, 78, "makes it one.", C_TEXT);
+                } else {
+                    GridItem *it = malloc((size_t)n * sizeof *it);
+                    for (int i = 0; it && i < n; i++)
+                        it[i] = (GridItem){systems[list[i].sys].id, list[i].name, fav_find(systems[list[i].sys].id, list[i].name) >= 0 ? 1 : 2};
+                    if (it) grid_draw(lk, it, n, sel, top, systems[list[sel].sys].name);
+                    free(it);
+                }
+                present(0, SCR_H);
+                dirty = 0;
+            }
+            ui_end();
+            continue;
         }
         if (sel < top) top = sel, dirty = 1;
         if (sel >= top + rows) top = sel - rows + 1, dirty = 1;
@@ -3075,6 +3239,7 @@ static int pick_system(const char *out, int open_favs)
             int r = pick_favorite(fsys, sizeof fsys, fpath, sizeof fpath, lastfav, sizeof lastfav);
             if (r > 0) { chosen = -1; break; }
             if (r < 0) break;
+            slide_next = -1;
             int k = nfav ? 1 : 0;           /* back: the favorites may have changed */
             nfav = favs_present();
             if (nfav && !k) {
@@ -3095,7 +3260,7 @@ static int pick_system(const char *out, int open_favs)
         if (n && ids[sel] >= 0 && (pressed & (K_B | K_A | K_H2))) { chosen = ids[sel]; break; }
         if (n && ids[sel] < 0 && (pressed & (K_B | K_A | K_H2))) {
             logf_("favorites\n");
-            open_favs = 1;
+            open_favs = 1, slide_next = 1;   /* Favorites slides in, the systems back */
             ui_end();
             continue;
         }
@@ -3137,6 +3302,7 @@ static int pick_system(const char *out, int open_favs)
                        chosen >= 0 ? id : "favorites", lastfav);
     snprintf(path, sizeof path, "%s/systems.cfg", conf_dir);
     write_file_(path, cfg, (size_t)len);
+    if (chosen >= 0) slide_save();          /* its game list slides in over this */
     char outl[800];
     len = snprintf(outl, sizeof outl, chosen >= 0 ? "%s\n" : "%s\n%s\n", id, fpath);
     if (write_file_(out, outl, (size_t)len) != 0) return 1;
@@ -3521,6 +3687,8 @@ int main(int argc, char **argv)
     snprintf(conf_dir, sizeof conf_dir, "%s/config", app_dir);
     mkdir(conf_dir, 0755);
     config_move_old();
+    app_cfg_load();
+    slide_load();                           /* emu.gpe: from the list before, if it says so */
     snprintf(root_dir, sizeof root_dir, "%s", env_or("RETRO_ROOT", "/mnt/sd"));
     {
         char d[300];

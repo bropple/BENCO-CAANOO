@@ -47,7 +47,7 @@ EV
 run "$W/play" 300 1,50,180,220,299 "$W/play/roms/gba/test.gba"
 
 # 2. the HOME menu: save a state, move, load it back, change the screen size
-#    (Settings: the fifth item, four down),
+#    (Settings: the sixth item, five down, past Photos),
 #    then hold HOME to quit
 mkdir -p "$W/menu/roms/gba" "$W/menu/dump"
 mkdir -p "$W/menu/config"; echo "scale=1" >"$W/menu/config/settings_gba.cfg"   # Fit (1:1 is the default since 2026-12-13)
@@ -81,6 +81,8 @@ events "$W/menu/ev" <<'EV'
 190 3 1 128
 192 3 1 250
 194 3 1 128
+196 3 1 250
+198 3 1 128
 200 1 290 1
 202 1 290 0
 210 3 0 250
@@ -115,7 +117,7 @@ cp "$HERE/gba_test/test.gba" "$W/list/roms/gba/"
 python3 -I -c '
 import struct, sys
 ev = [(40, 1, 294, 1), (44, 1, 294, 0), (90, 1, 290, 1), (92, 1, 290, 0)]
-ev += [(50 + 6 * i, 3, 1, 250) for i in range(6)] + [(53 + 6 * i, 3, 1, 128) for i in range(6)]
+ev += [(50 + 6 * i, 3, 1, 250) for i in range(7)] + [(53 + 6 * i, 3, 1, 128) for i in range(7)]   # to Game list, past Photos
 open(sys.argv[1], "wb").write(b"".join(struct.pack("<iiHHi", f, 0, t, c, v) for f, t, c, v in sorted(ev)))' "$W/list/ev"
 run "$W/list" 130 120 "$W/list/roms/gba/test.gba"
 
@@ -223,7 +225,7 @@ check(os.path.exists(st) and os.path.getsize(st) == 416 * 1024, "state 1 saved (
 check(scr(m86, 4, 233) != BLACK, "'State 1 saved' message after resuming")
 check(fit(m115, 160, 80) == WHITE and fit(m115, 120, 80) != WHITE, "box moved right after saving")
 m148 = ppm("menu", 148)
-warn = sum(1 for x in range(50, 270) for y in range(160, 175) if scr(m148, x, y) == (0xd8, 0x4a, 0x3a))
+warn = sum(1 for x in range(50, 270) for y in range(175, 188) if scr(m148, x, y) == (0xd8, 0x4a, 0x3a))   # the info line (since Photos)
 check(warn > 50 and fit(m148, 160, 80) != WHITE, "loading over the game asks first (red question, nothing loaded yet)")
 check(fit(m160, 120, 80) == WHITE and fit(m160, 160, 80) != WHITE, "after a second B: state loaded, box back where it was saved")
 cfg = open(f"{W}/menu/config/settings_gba.cfg").read()

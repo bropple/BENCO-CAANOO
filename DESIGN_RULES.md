@@ -177,6 +177,61 @@ The whole userland is BusyBox 1.12.4 (2010). The shell is its `ash`. *(firmware,
   qemu with `-r 2.6.24`: memory, clock, threads, generated code all work
   *(qemu; on the device it first crashed at start-up: see the ELF headers
   rule below; rerun pending)*.
+- **A whole C++ library (exceptions, RTTI, threads): a real
+  `arm-linux-musleabi` GCC.** `mcc`/`mcxx` have none of it; OpenRCT2 needs
+  it all. `apps/rct2-src/xtc/` builds GCC 15.1 with musl 1.2.5 through
+  musl-cross-make (ARMv5TE, soft float); on a GCC 16 host it needs
+  `-fno-char8_t` for the host's C++. Its TLS is real (`__aeabi_read_tp`
+  through the kernel's helper), so no `emutls.c` *(qemu `-r 2.6.24`,
+  2026-12-17: exceptions, RTTI, `thread_local`, threads; device
+  2026-12-18: a static OpenRCT2 built with it ran three times, exit 0)*.
+- **Check unaligned accesses with `/proc/cpu/alignment`'s User count**,
+  read before and after a run. The mode is "ignored", so the kernel doesn't
+  fix a program's unaligned access, and qemu doesn't trap them at all
+  *(device, 2026-12-18: User 0 before and after OpenRCT2; Word 4 and System 4
+  are the kernel's own)*.
+- **Many small files on the card waste a cluster's slack each**: 652 files
+  of 57.7 MB on the PC took 70.5 MB on the card, about 20 KB a file. Pack
+  small files into one *(device, du, 2026-12-18)*.
+- **OpenRCT2 on the device, per 320x240 frame**: generate (building the
+  picture list) is 7-8 times slower than under qemu, draw 4-6, the tick 6.7:
+  qemu underestimates pointer-chasing code most *(device, 2026-12-18)*.
+- **A 10 ms `ITIMER_PROF` fires every 20 ms**: the kernel runs at 100 Hz and
+  rounds the interval up a tick. Count a SIGPROF sample as 20 ms of CPU
+  *(device, 2026-12-18: 2,382 samples against 48.0 s of getrusage CPU)*.
+- **2.6.24 has no `statx`**: musl 1.2.5 tries it and falls back to
+  `fstatat64` (time64 ABI, `__fstatat_time64` in a profile) *(qemu strace and
+  the device's profile, 2026-12-18)*.
+- **`stat` on the card costs about 2.4 ms in a big folder**: vfat finds a
+  name by reading the folder, so stat-ing every file of a 1,100-file folder
+  takes seconds, mostly system time. Look names up once, keep an index, or
+  stat folders instead of files *(device, OpenRCT2's object index: 3,800
+  files, 8.9 s, 5.7 s of it system time, 2026-12-18)*. Confirmed: with no
+  stat per file (`d_type` from `readdir`) the same index took 3.7 s *(device,
+  2026-12-19)*.
+- **Many small files → one packed file, mapped**: 531 object files opened and
+  decoded per load became one 63 MB pack plus an index; loading went from 44 s
+  to 14.5 s. Pages of a mapped file on the card still cost wall time (about
+  half of what's left: major faults), not CPU *(device, OpenRCT2 test 3,
+  2026-12-19)*.
+- **Link-time optimization pays on the ARM926**: 14-21% faster frames for
+  OpenRCT2 at -O2, though under qemu it looked like 2x *(device, 2026-12-19)*.
+- **Nothing shows on screen while a headless test runs from the menu**:
+  the menu's last picture stays until the script returns, so tell the
+  tester it will look as if nothing started *(device, 2026-12-18)*.
+- **A program that needs modern SDL2 can bring its own**: SDL 2.32 built
+  static (musl, no X11/GL/ALSA/udev; OSS sound) with its "dummy" video
+  driver made the Caanoo's: the window surface XRGB8888, copied as B G R
+  rows to `/dev/fb0`; `event0` touch through `/etc/pointercal` as the mouse;
+  `event1` buttons and stick as keys. Ask SDL for its software renderer
+  (there is no other) and a 32-bit texture. See
+  `apps/rct2-src/fix_sdl.py` *(qemu only so far, 2026-12-18: OpenRCT2's GUI
+  draws and takes scripted taps, drags and buttons)*.
+- **64-bit atomics: link `-latomic`.** Without it a Linux toolchain's libgcc
+  does `__sync_*_8` with the kernel's 64-bit compare-and-swap helper (kuser
+  version 5, Linux 3.1), and a program that links them prints "A newer kernel
+  is required" and exits at start: the Caanoo's kernel helpers are version 3.
+  libatomic uses locks instead *(toolchain; checked in the binary, 2026-12-17)*.
 - `arm-none-eabi-gcc` has **no real TLS**: `__thread` becomes emulated TLS,
   and libgcc's emulation shares one copy across threads. Link
   `apps/emu-src/toolchain/emutls.c` (mcc does). *(qemu: thread's write showed
@@ -201,6 +256,14 @@ The whole userland is BusyBox 1.12.4 (2010). The shell is its `ash`. *(firmware,
   32-tap float filter per output sample) took over half of Doom's time under
   qemu; in Q15 integers it is 2.3 times faster overall with the same sound
   (85 dB apart) *(qemu, 2026-12-13; `apps/emu-src/cores/fix_prboom.py`)*.
+  OpenRCT2's sound mixer is the same story: pitch (double), pan and fades
+  (float) on every sample, 5-17% of a CPU under qemu over a busy park, so
+  about 35-100% of the Caanoo's; in integers (16.16 pitch step, Q15 gains)
+  0.3-3%, music 0.1-0.3%, bit-identical for steady music *(qemu, 2026-12-19;
+  `apps/rct2-src/fix_gui.py`, NOTES.md)*. To measure sound under qemu, build
+  SDL2 with its disk audio driver (`SDL_AUDIODRIVER=disk`): it plays at the
+  real rate into a file, and the sound thread's CPU time
+  (`CLOCK_THREAD_CPUTIME_ID` around the callback) gives its share.
 - **A soundfont synth works without an FPU** if the per-sample work is
   integer *and* the per-block work avoids soft-float too. BENCO MIDI keeps
   TinySoundFont's voices, envelopes and MIDI rules, and renders in integers:
@@ -1195,6 +1258,15 @@ The whole userland is BusyBox 1.12.4 (2010). The shell is its `ash`. *(firmware,
   value 0 (likely the LCD on and off; not traced). Values outside 30-50
   are untested: the kernel's limits weren't found, and GPH may have
   capped it at 50 for battery and heat. *(untested on the device)*
+  But GPH's own `libglport.so` (the 3D engine notes above) sends the same
+  ioctl as {3, 0} first and {3, 75} last, so every game on GPH's OpenGL ES
+  (Deadly Caves, 2012) may set 75, past the menu's top step, or mode 3
+  means something more there. Not traced which. *(lead, 2026-12-16)*
+  Seen on the device (the user, by eye, 2026-12-16): Deadly Caves kept the
+  menu's brightness, so on that path {3, 75} doesn't light the screen past
+  the menu's level. Why is still not traced (the kernel may cap or ignore
+  it there, or the value means something else). Deadly Caves ran at
+  roughly 20-something frames a second (by eye).
   The emulators use it (2026-12-16): Brightness in every system's Picture
   settings shows the system's level from `common.ini` (3 when missing or
   out of range) and sends the same four values only. A change lasts until
@@ -1205,6 +1277,17 @@ The whole userland is BusyBox 1.12.4 (2010). The shell is its `ash`. *(firmware,
   qemu, where the ioctl fails (the screen is a file). If the menu does not
   set its own level when it starts, a crash leaves ours until the menu's
   Brightness is changed.
+- **Tilt sensor and vibration** *(read from a 2012 homebrew game's program,
+  Deadly Caves, `deadlyc.gpe`, 2026-12-16; not checked on the device or in
+  the dump)*. The "G-sensor" is an accelerometer (tilt, not a gyro): a
+  Kionix KXTF9, or the KXTE9 the code also accepts by its `WHO_AM_I`. The
+  game opens `/dev/accel`, and also talks to it on I2C bus 0
+  (`/dev/i2c-0`) by its register names (`XOUT_L`..`ZOUT_H`, `TILT_POS_CUR`,
+  `INT_CTRL_REG1`...). The vibration motor goes through `/dev/isa1200`
+  (an ISA1200 haptic driver chip). The game also opens `/dev/mem`. 3D
+  games use GPH's OpenGL ES 1.x: `libopengles_lite.so` and
+  `libglport.so.0`, with EGL, fixed-point calls (`glRotatex`,
+  `glFrustumx`). *(untested)*
 - **The Caanoo's RAM chips are not BGA** *(the user, from the board,
   2026-12-16)*: leaded packages, so a swap is ordinary rework. Of its
   128 MB, Linux sees about 84 MB (the rest is kept for video and 3D). A

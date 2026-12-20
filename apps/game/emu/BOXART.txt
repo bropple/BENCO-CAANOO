@@ -1,0 +1,127 @@
+BOX ART FOR THE GAME LISTS
+==========================
+
+boxart.py, in this folder (game/emu on the SD card), puts box art on the
+card for the "Box art" game lists. It looks at every game in roms/, works
+out which game it is, downloads its box front from libretro-thumbnails
+(free box art on the internet), and writes a small picture for each one
+in art/ at the card's top. It changes nothing else on the card.
+
+You need:
+  - a computer with an internet connection: Windows, macOS or Linux
+  - a way to plug in the Caanoo's SD card (a card reader)
+  - Python 3, which is free (step 2)
+
+
+1. THE SD CARD
+--------------
+Switch the Caanoo off, take out its SD card, and put it in the computer.
+
+
+2. PYTHON (ONCE)
+----------------
+Windows
+  Get Python from https://www.python.org/downloads/ and run the installer.
+  On its first screen, tick "Add python.exe to PATH", then Install Now.
+
+macOS
+  Get Python from https://www.python.org/downloads/ and run the installer.
+  When it's done, open Applications, then the Python 3.x folder, and
+  double-click "Install Certificates.command" (a window opens, does its
+  work, and can be closed). Without this, Python can't download anything.
+
+Linux
+  Python 3 is almost always there already. To check, type in a terminal:
+      python3 --version
+  If it isn't, install the "python3" package (Debian or Ubuntu:
+  sudo apt install python3; Fedora: sudo dnf install python3; Arch:
+  sudo pacman -S python).
+
+
+3. RUN IT
+---------
+It finds the card by itself, from where it is. It prints each game as it
+goes: one small download a game. The first time it also downloads the
+lists of games, and keeps them for next time.
+
+Windows
+  Open the SD card in File Explorer, open game, then emu, and double-click
+  boxart.py. A black window shows what it does. At the end, press Enter
+  to close it.
+  If double-clicking opens an editor or asks which app to use, run it
+  this way instead: press the Windows key, type cmd, press Enter, and
+  type (with your card's letter instead of E):
+      py E:\game\emu\boxart.py
+
+macOS
+  Open Terminal (Applications, then Utilities). Type python3 and a space.
+  Then, in Finder, open the SD card (under Locations), open game, then
+  emu, and drag boxart.py into the Terminal window. Press Return.
+  It looks like this (with your card's name):
+      python3 /Volumes/CAANOO/game/emu/boxart.py
+
+Linux
+  Open the card in your file manager, go into game/emu, right-click and
+  choose "Open in Terminal" (or similar), and type:
+      python3 boxart.py
+  Or from any terminal, with your card's folder:
+      python3 /run/media/YOU/CAANOO/game/emu/boxart.py
+  (on some systems the card is under /media/YOU/ instead).
+
+
+4. BACK IN THE CAANOO
+---------------------
+Eject the card before you take it out, or the new pictures may not be
+saved: on Windows, "Eject" on the card in File Explorer; on macOS, the
+eject arrow next to the card in Finder; on Linux, eject in the file
+manager. Put the card back in the Caanoo and switch it on. In emu, press
+HELP I in a game list for Settings; at the bottom, under All systems, set
+Game lists to Box art.
+
+
+OPTIONS
+-------
+Put these after the command, with a space before each (in step 3's
+command window; double-clicking can't take them):
+  --dry-run       only say what it would do; write nothing
+  --redo          download again the pictures that are already there
+  --system snes   only one system (nes, gb, gba, snes, sms, md, ps1, doom,
+                  cave); can be given more than once
+For example, on Windows:   py E:\game\emu\boxart.py --system snes
+On macOS and Linux:        python3 boxart.py --dry-run
+
+Run it again whenever you add games: it only does the ones that don't
+have a picture yet.
+
+
+WHEN A GAME ISN'T FOUND
+-----------------------
+It finds a game by what's inside the file where it can (the cartridge's
+checksum, a GBA game's code, a PlayStation disc's serial number), and
+otherwise by the file's name. Games it couldn't find are listed at the
+end, and in art/boxart_report.txt on the card (as MISSED). Its matches
+by name are marked "guess": check those in the game list.
+
+For a missed game, or a wrong guess, name it by hand: make a plain text
+file art/boxart_names.txt on the card (Notepad or TextEdit, saved as
+plain text), one game a line: the system, a slash, the file's name as it
+is in roms/, then = and the box art's name. For example:
+    gb/My odd name.gb = Tetris (World) (Rev 1)
+    snes/smw.sfc = Super Mario World (USA)
+The box art's names are the picture names (without .png) at
+https://github.com/libretro-thumbnails : open the system's collection
+(for example Nintendo_-_Super_Nintendo_Entertainment_System), then
+Named_Boxarts. Then run it again. For a wrong guess, first delete that
+game's picture, art/<system>/<the game's name>.box, or it is left as it
+is (or run it with --redo, which does them all again).
+
+
+GOOD TO KNOW
+------------
+  - In Box art lists, a game with no box shows its screenshot if it has
+    one, else its name on a plain tile.
+  - The downloads it keeps are in a folder named .cache/benco-boxart in
+    your home folder (on Windows: C:\Users\YOU\.cache\benco-boxart).
+    Deleting it is safe; it just downloads again.
+  - "can't reach the internet": check the connection and run it again.
+    It starts where it stopped.

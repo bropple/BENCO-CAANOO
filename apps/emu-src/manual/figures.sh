@@ -4,6 +4,7 @@
 # the PS1 renderer work used (if my-games/roms/ps1 has the game), and Cave
 # Story (if my-games/roms/cave has it). Each run gets scripted buttons.
 #   [ST3=legends.st3] bash apps/emu-src/manual/figures.sh  -> manual/figures/shots/*.png
+# (ST3 by default: my-games/saves/ps1/legends.st3, if there)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 EMU="$HERE/../../game/emu"
@@ -27,7 +28,8 @@ for f in "$TESTS"/md_test/*.md "$TESTS"/md_test/*.bin; do [ -f "$f" ] && cp "$f"
 for f in "$TESTS"/gba_test/*.gba; do [ -f "$f" ] && cp "$f" "$SD/roms/gba/Caanoo test.gba" && break; done
 if [ -f "$GAMES/ps1/legends.ccd" ]; then
     for f in "$GAMES"/ps1/legends.*; do ln -s "$f" "$SD/roms/ps1/"; done
-    [ -n "${ST3:-}" ] && cp "$ST3" "$SD/saves/ps1/legends.st3" || true   # a save state in slot 3, if given
+    ST3="${ST3:-$GAMES/../saves/ps1/legends.st3}"   # a save state in slot 3 (kept in my-games, private)
+    [ -f "$ST3" ] && cp "$ST3" "$SD/saves/ps1/legends.st3" || true
 fi
 for d in "$GAMES"/cave/*/; do [ -d "$d" ] && ln -s "${d%/}" "$SD/roms/cave/"; done
 
@@ -72,11 +74,10 @@ keep systems 30 systems.png
 run systems2 gb 40 30 --systems "$W/choice"
 keep systems2 30 systems_gb.png
 
-# a game, its menu, then Settings (the 5th row), page by page
-{ press 60 "$HOME"; downs 80 4; press 110 "$B"; downs 140 8; downs 200 8; downs 260 8; } | events "$W/ev.gb"
+# a game, its menu, then Settings (the 6th row), page by page
+{ press 60 "$HOME"; downs 80 5; press 110 "$B"; downs 140 8; downs 200 8; downs 260 8; } | events "$W/ev.gb"
 RUN_ENV="RETRO_SET=fps=1" run gb gb 300 50,75,130,190,250,295 "$SD/roms/gb/Caanoo test.gbc"
 keep gb 50 game_gb.png
-keep gb 75 menu.png
 keep gb 130 settings_1.png
 keep gb 190 settings_2.png
 keep gb 250 settings_3.png
@@ -84,7 +85,7 @@ keep gb 295 settings_4.png
 
 # the PS1: its settings (from the start, over the BIOS's black), and a game
 if [ -e "$SD/roms/ps1/legends.ccd" ]; then
-    { press 40 "$HOME"; downs 60 4; press 90 "$B"; downs 120 8; downs 180 8; } | events "$W/ev.ps1set"
+    { press 40 "$HOME"; downs 60 5; press 90 "$B"; downs 120 8; downs 180 8; } | events "$W/ev.ps1set"
     run ps1set ps1 240 100,170,235 "$SD/roms/ps1/legends.ccd"
     keep ps1set 100 ps1_settings_1.png
     keep ps1set 170 ps1_settings_2.png
@@ -94,4 +95,31 @@ if [ -e "$SD/roms/ps1/legends.ccd" ]; then
         keep ps1game 55 game_ps1.png
     fi
 fi
+
+# pictures: a screenshot of each test game (HOME, Screenshot: its photo and its
+# grid picture), then Favorites holding them all as a grid of screenshots and
+# as box art (no box art on this card: the names on plain tiles), and Photos
+# (each under its own name: screenshots are filed by the game's name alone)
+FAVS=""
+for g in "gb/Color bars.gbc" "nes/Test pattern.nes" "snes/Super test.sfc" "sms/Master test.sms" "md/Genesis test.md" "gba/Advance test.gba"; do
+    s=${g%%/*}
+    t=("$SD/roms/$s/Caanoo test".*)
+    [ -f "$SD/roms/$g" ] || { [ -f "${t[0]}" ] && cp "${t[0]}" "$SD/roms/$g"; } || continue
+    { press 60 "$HOME"; downs 80 3; press 110 "$B"; } | events "$W/ev.shot_$s"
+    run "shot_$s" "$s" 130 "" "$SD/roms/$g"
+    FAVS="$FAVS$g"$'\n'
+done
+mkdir -p "$SD/game/emu/config"
+printf '%s' "$FAVS" >"$SD/game/emu/config/favorites.cfg"
+: >"$W/ev.favshots"; : >"$W/ev.favboxes"
+RUN_ENV="RETRO_LISTS=1" run favshots gb 30 25 --systems "$W/choice" --favorites
+keep favshots 25 grid_shots.png
+RUN_ENV="RETRO_LISTS=2" run favboxes gb 30 25 --systems "$W/choice" --favorites
+keep favboxes 25 grid_boxes.png
+{ press 60 "$HOME"; downs 80 4; press 110 "$B"; } | events "$W/ev.photos"
+run photos gba 140 135 "$SD/roms/gba/Advance test.gba"
+keep photos 135 photos.png
+{ press 60 "$HOME"; } | events "$W/ev.menu2"
+run menu2 gb 90 85 "$SD/roms/gb/Color bars.gbc"
+keep menu2 85 menu.png
 ls "$OUT"

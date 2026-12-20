@@ -41,16 +41,23 @@ Your files go in folders at the SD card's root (the app makes them):
                 for Famicom Disk System games), gb_bios.bin and
                 gbc_bios.bin (Game Boy boot logos, if you have them)
   photo/        screenshots, where the Caanoo's photo viewer finds them
+  art/          small pictures for the grid game lists (see "Game lists
+                as pictures"): art/<system>/<game>.shot from your
+                screenshots, art/<system>/<game>.box box fronts that
+                boxart.py puts there
 
 This folder (game/emu/):
   emu.gpe, emu.png, title_emu.png, README.txt   the app itself
   MANUAL.pdf    the manual: every setting, and what to try when a
                 game runs badly
   bin/          the emulators (nes.bin, gb.bin, doom.bin...)
-  config/       settings_<system>.cfg, favorites.cfg, systems.cfg (made
+  config/       settings_<system>.cfg, favorites.cfg, systems.cfg, emu.cfg (made
                 as you go; ones left in this folder by an older version
                 are moved here)
   doom/         Doom's own files: chex.deh and its chexdeh.txt
+  boxart.py     for a PC: puts box fronts on the card (see "Game lists
+                as pictures")
+  BOXART.txt    how to run boxart.py on Windows, macOS and Linux
   logs/         log_<system>.txt (see the end)
 To update from a version without these folders, copy the new folder over
 the old one, then delete the old .bin files and prboom.wad, chex.deh and
@@ -67,6 +74,32 @@ The game list
   last game played is picked when it opens. Favorites come first, with a
   star.
 
+Game lists as pictures
+  Settings, All systems (the last rows): Game lists picks Names (the list
+  above), Screenshots or Box art, for every system's list and Favorites.
+  Screenshots: 6 at a time, each game's picture with its name under it.
+  Box art: 8 at a time, box fronts, the chosen game's name underneath.
+  The stick moves (up/down a row), L/R a screenful; the other buttons as
+  in the list.
+  A game's screenshot picture is its newest screenshot, until you choose
+  one in Photos (HOME, Photos, A on it): then that one stays. Box fronts
+  come from boxart.py on a PC (below). In either mode, a game with only
+  the other kind of picture shows that; one with none shows its name.
+  boxart.py: with the SD card in a computer that has Python 3 (nothing
+  else to install), run it from the card (on Windows, double-click it):
+      python3 /path/to/card/game/emu/boxart.py
+  BOXART.txt, beside it, says how step by step on Windows, macOS and
+  Linux. It works out which game each file in roms/ is (from inside the file
+  where it can: the cartridge's checksum, a GBA game's code, a PlayStation
+  disc's serial number; else from its name), fetches its box front from
+  libretro-thumbnails (free box art, on the internet), and writes a small
+  picture in art/. --dry-run only says what it would do; --redo replaces
+  pictures already there; --system snes does one system. It lists the
+  games it couldn't find (also in art/boxart_report.txt). Name those by
+  hand in art/boxart_names.txt, one a line, the system and file as in
+  roms/, then = and the box art's name, e.g.
+      gb/My odd name.gb = Tetris (World) (Rev 1)
+
 Favorites
   The favorite games of every system in one list, each with its system.
   B starts one, X takes it out (its star goes hollow; it stays shown until
@@ -76,13 +109,22 @@ Favorites
 
 The menu (HOME, in a game)
   Resume, Save state, Load state (4 slots: stick left/right picks one),
-  Screenshot, Settings, Reset game, Game list, Quit, Save sound.
-  B chooses, Y goes back. The menu shows when the slot was saved. Saving
+  Screenshot, Photos, Settings, Reset game, Game list, Quit, Save sound.
+  B chooses, Y goes back. It comes on as an old TV's picture did, and goes
+  the same way (Settings, All systems: Menu effects turns that off). The menu shows when the slot was saved. Saving
   over a state, or loading one, asks first: B again to go ahead.
   Screenshot saves the game's picture, at its own size (NES 256x224, Game
   Boy 160x144, GBA 240x160, SNES 256x224, Master System 256x192, Genesis
   320x224, PS1 usually 320x240, Doom 320x200), as photo/<game> 001.png,
   then 002 and so on.
+  Photos shows this game's screenshots, newest first (handy for
+  remembering where things are): stick or L/R to the next, B hides the
+  line at the bottom, A makes it the game's picture in the Screenshots
+  game list, X deletes it (B to confirm), Y back to the menu. It reads
+  PNG pictures put in photo/ by a PC too, if their names begin with the
+  game's name and a space. Screenshots are filed by the game's name
+  alone: two games of the same name on different systems (Tetris on the
+  Game Boy and the NES) share their screenshots here.
   Save sound keeps the game's last 10 seconds of sound, for finding crunchy
   or crackling sound: logs/sound_<system>_001_core.wav (as the emulator
   made it) and logs/sound_<system>_001_out.wav (as it went to the speaker),
@@ -182,6 +224,12 @@ defaults puts a system back there.
   quitting puts the menu's level back, and the next game starts at it
   again. To change it for good, use the Caanoo menu's own Brightness.
   New and not yet tried on a Caanoo.
+  All systems (the last rows, the same in every system, kept in
+  config/emu.cfg; Restore defaults leaves them be): Game lists (Names,
+  Screenshots, Box art: see "Game lists as pictures"), Menu effects (the
+  HOME menu coming on as an old TV did, and screens sliding in: into a
+  system's games, Favorites, Settings or Photos from the right, back from
+  the left; On or Off).
   NES   Picture: Screen size (1:1; 8:7, square pixels; Full, the shape a
         TV showed), Smoothing, Show FPS
         Emulation: Frameskip, Hide edges (the top and bottom 8 lines, which

@@ -99,7 +99,7 @@ for r in turn turn2; do mkdir -p "$W/$r"; events "$W/$r/ev" <<<"$NEWGAME
 run "$W/turn" doom.wad 530 399,525 ""
 run "$W/turn2" doom.wad 530 399,525 "turn=2\n"
 # Chex Quest: HELP I, B (New Game: straight to the skill), B: playing; then
-# HOME, Reset game (5 down), B: the title again. The app's chex.deh is found in
+# HOME, Reset game (6 down, past Photos), B: the title again. The app's chex.deh is found in
 # the app folder's doom/ (the run's folder is the app folder here).
 if [ -f "$WADS/chex.wad" ]; then
     mkdir -p "$W/chex/roms/doom"
@@ -125,6 +125,8 @@ if [ -f "$WADS/chex.wad" ]; then
 252 3 1 128
 256 3 1 250
 258 3 1 128
+260 3 1 250
+262 3 1 128
 266 1 290 1
 268 1 290 0
 EV

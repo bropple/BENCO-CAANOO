@@ -124,6 +124,14 @@ def lists(n):
                 + foot(d['note']), 'roomy')
 
 
+def pictures(n):
+    d = W.PICTURES
+    return page(n, top(d) + row(fig(d['fig_shots'], 'flex:1'), fig(d['fig_boxes'], 'flex:1'))
+                + row(fig(d['fig_photos'], 'width:2.4in;flex:none'), col(table(d['keys_head'], d['keys'], 't keys3')))
+                + copy2(d['body'])
+                + foot(d['note']))
+
+
 def menu(n):
     d = W.MENU
     return page(n, top(d) + row(col(fig(d['fig']), copy2(d['body'], 'column-count:1'), width='3.2in'),
@@ -133,9 +141,9 @@ def menu(n):
 
 def common(n):
     d = W.COMMON
-    return page(n, top(d) + cards(d['cards'], 3)
-                + row(fig(d["fig"], "width:2.95in;flex:none"), col(copy2(d['body'], 'column-count:1')))
-                + foot(d['note']), 'roomy')
+    return page(n, top(d) + cards(d['cards'], 4)
+                + row(fig(d["fig"], "width:2.2in;flex:none"), col(copy2(d['body'], 'column-count:1')))
+                + foot(d['note']))
 
 
 def systems(n):
@@ -171,7 +179,7 @@ def back():
 
 
 def build():
-    feats = [where, lists, menu, common, systems, ps1, doom, slow]
+    feats = [where, lists, pictures, menu, common, systems, ps1, doom, slow]
     pages = [(3 + i, t, s) for i, (t, s) in enumerate(W.CONTENTS)]
     out = [cover(), contents(pages)] + [f(3 + i) for i, f in enumerate(feats)] + [back()]
     (HERE / 'manual.html').write_text(H.document('BENCO Emulators: the manual', CSS, out))

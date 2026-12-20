@@ -23,13 +23,20 @@ RETRO_ROOT=$(cd ../.. && pwd)          # game/emu -> the SD card's root
 export RETRO_ROOT
 CHOICE=/usr/ramfs/emu_choice
 ( : >"$CHOICE" ) 2>/dev/null || CHOICE="$HERE/choice.tmp"
+# the wipe between the system list and a game list (two programs): the one
+# leaving keeps its picture here, the next slides from it (RETRO_SLIDE 1: in
+# from the right, -1: back from the left). Only in RAM: none if there is no RAM disk
+RETRO_PIC=/usr/ramfs/emu_screen
+( : >"$RETRO_PIC" ) 2>/dev/null || RETRO_PIC=""
+export RETRO_PIC
+SLIDE=""
 LIST=""                                # any of the programs shows the system list
 for b in snes gba ps1 nes gb md sms doom cave; do [ -x "./bin/$b.bin" ] && { LIST="./bin/$b.bin"; break; }; done
 seen=" "
 FAVS=""                                # --favorites: open the system list's Favorites
 while [ -n "$LIST" ]; do
     : >"$CHOICE"
-    "$LIST" --systems "$CHOICE" $FAVS >/dev/null 2>&1
+    RETRO_SLIDE=$SLIDE "$LIST" --systems "$CHOICE" $FAVS >/dev/null 2>&1
     sys=""; rom=""                     # the system; a favorite's path on the second line
     { read -r sys; read -r rom; } <"$CHOICE" 2>/dev/null
     # every system in retro.c's list (systems[]): a new one must be added here too
@@ -43,7 +50,7 @@ while [ -n "$LIST" ]; do
         ( while sleep 30; do cp "$RAMLOG" "$LIVE.tmp" 2>/dev/null && mv -f "$LIVE.tmp" "$LIVE"; sync; done ) &
         KEEPER=$!
     fi
-    if [ -n "$rom" ]; then "./bin/$sys.bin" --favorite "$rom" >"$LOG" 2>&1; else "./bin/$sys.bin" >"$LOG" 2>&1; fi
+    if [ -n "$rom" ]; then "./bin/$sys.bin" --favorite "$rom" >"$LOG" 2>&1; else RETRO_SLIDE=1 "./bin/$sys.bin" >"$LOG" 2>&1; fi
     code=$?
     [ -n "$KEEPER" ] && kill "$KEEPER" 2>/dev/null
     rm -f "$LIVE" "$LIVE.tmp"
@@ -60,12 +67,13 @@ while [ -n "$LIST" ]; do
     rm -f "$LOG"
     sync
     case "$code" in                    # 3: Y on the game list, back to the systems;
-        3) FAVS="";;                   # 4: "Game list" in a favorite, back to Favorites
-        4) FAVS="--favorites";;
+        3) FAVS=""; SLIDE=-1;;         # 4: "Game list" in a favorite, back to Favorites
+        4) FAVS="--favorites"; SLIDE="";;
         *) break;;
     esac
 done
 rm -f "$CHOICE"
+[ -n "$RETRO_PIC" ] && rm -f "$RETRO_PIC"
 # the programs switch the screen to 16 bits and put it back when they end; one
 # that was killed couldn't: back to 24 for the Caanoo's menu (does nothing if fine)
 [ -n "$LIST" ] && "$LIST" --screen-reset >/dev/null 2>&1

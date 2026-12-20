@@ -37,13 +37,13 @@ for r in cpu scale; do
     mkdir -p "$W/$r/roms/gb" "$W/$r/config"
     cp "$HERE/gb_test/test.gbc" "$W/$r/roms/gb/"
 done
-# HOME, down 4 to Settings, B (it opens on Screen size); then:
+# HOME, down 5 to Settings (past Photos), B (it opens on Screen size); then:
 #   cpu:   down 8 to CPU speed (past Screen sync and Brightness), B (533 -> 600)
 #   scale: B on Screen size (1:1 -> Fit)
 # Y out of Settings (the menu is on Settings), down 1 to Reset game, B
-{ tap $HOME 60; down 70 76 82 88; tap $B 96
+{ tap $HOME 60; down 70 76 82 88 92; tap $B 96
   down 104 110 116 122 128 134 140 146; tap $B 154; tap $Y 162; down 170; tap $B 178; } | events "$W/cpu/ev"
-{ tap $HOME 60; down 70 76 82 88; tap $B 96
+{ tap $HOME 60; down 70 76 82 88 92; tap $B 96
   tap $B 104; tap $Y 112; down 120; tap $B 128; } | events "$W/scale/ev"
 run cpu 400
 run scale 300
